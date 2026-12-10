@@ -220,10 +220,10 @@ describe('Zugriffsregeln', () => {
       });
     const users = (await fake.db.query<{ id: string; email: string }>('select id, email from auth.users')).rows;
     const family = users.find((u) => u.email.startsWith('familie'))!.id;
-    const till = users.find((u) => u.email.startsWith('ich'))!.id;
+    const own = users.find((u) => u.email.startsWith('ich'))!.id;
     expect(await as('authenticated', family, 'select * from public.records')).toEqual([]);
-    expect((await as('authenticated', till, 'select * from public.records')).length).toBeGreaterThan(5);
-    await expect(as('authenticated', family, `insert into public.records (user_id, id, iv, data) values ('${till}', 'x', 'a', 'b')`)).rejects.toThrow('row-level security');
+    expect((await as('authenticated', own, 'select * from public.records')).length).toBeGreaterThan(5);
+    await expect(as('authenticated', family, `insert into public.records (user_id, id, iv, data) values ('${own}', 'x', 'a', 'b')`)).rejects.toThrow('row-level security');
     expect(await as('authenticated', family, `update public.records set data = 'x' returning id`)).toEqual([]);
 
     for (const t of ['server_secrets', 'recovery', 'invites']) await expect(as('authenticated', family, `select * from public.${t}`)).rejects.toThrow('permission denied');

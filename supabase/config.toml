@@ -1,0 +1,9 @@
+# Beide Funktionen prüfen den Zugang selbst (Einladung, Anmeldenachweis, Zeitplan-Geheimnis).
+[functions.account]
+verify_jwt = false
+[functions.reminders]
+verify_jwt = false
+
+[auth]
+# Konten entstehen nur über die Funktion "account" mit Einladungscode.
+enable_signup = false

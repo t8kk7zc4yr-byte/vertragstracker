@@ -1,0 +1,69 @@
+import { addDays, addMonths, quarterStart } from './dates';
+import { keyDate, outlook, reminders, status } from './outlook';
+import type { Contract, ISODate } from './types';
+
+/** Eine Push-Nachricht, die der Server an `due` verschickt. */
+export interface PlannedNotice {
+  /** Eindeutig je Anlass; ändert sich die Frist, entsteht eine neue Nachricht. */
+  key: string;
+  due: ISODate;
+  title: string;
+  body: string;
+  url: string;
+}
+
+const HORIZON_MONTHS = 24;
+const MAX_PER_CONTRACT = 40;
+export const BACKUP_EVERY_DAYS = 30;
+
+const long = (d: ISODate) => new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
+const short = (name: string) => (name.length > 80 ? `${name.slice(0, 79)}…` : name);
+
+/**
+ * Alle Erinnerungen der nächsten zwei Jahre, auch für spätere Verlängerungen. So warnt der Server
+ * weiter, selbst wenn die App lange nicht geöffnet wird.
+ */
+export function noticePlan(contracts: Contract[], today: ISODate, lastBackup: ISODate | null): PlannedNotice[] {
+  const horizon = addMonths(today, HORIZON_MONTHS);
+  const plan: PlannedNotice[] = [];
+
+  for (const c of contracts) {
+    for (let at = today, count = 0; at <= horizon && count < MAX_PER_CONTRACT; count++) {
+      const key = keyDate(c, at);
+      if (!key) break;
+      for (const r of reminders(c, at)) {
+        if (r.date > horizon) continue;
+        plan.push({
+          key: `${c.id}/${key.date}/${r.daysBefore}`,
+          due: r.date,
+          title: `${key.kind === 'deadline' ? 'Kündigungsfrist' : 'Vertragsende'}: ${short(c.name)}`,
+          body: key.kind === 'deadline' ? `Die Kündigung muss bis ${long(key.date)} eingegangen sein.` : `Der Vertrag endet am ${long(key.date)} von selbst.`,
+          url: `#/vertrag/${c.id}`,
+        });
+      }
+      if (key.kind === 'ends') break;
+      at = addDays(key.date, 1);
+    }
+  }
+
+  for (let q = addMonths(quarterStart(today), 3); q <= horizon; q = addMonths(q, 3)) {
+    const open = contracts.filter((c) => status(c, q) === 'active' && c.quarterlyCheck && outlook(c, q).kind === 'anytime');
+    if (open.length === 0) continue;
+    plan.push({
+      key: `quartal/${q}`,
+      due: q,
+      title: 'Quartals-Check',
+      body: open.length === 1 ? `${short(open[0].name)} ist laufend kündbar. Brauchst du den Vertrag noch?` : `${open.length} laufend kündbare Verträge. Brauchst du sie noch?`,
+      url: '#/',
+    });
+  }
+
+  if (lastBackup && contracts.length > 0) {
+    const due = addDays(lastBackup, BACKUP_EVERY_DAYS);
+    if (due >= today) plan.push({ key: `sicherung/${due}`, due, title: 'Sicherung fällig', body: 'Deine letzte Sicherungsdatei ist einen Monat alt.', url: '#/einstellungen' });
+  }
+  return plan;
+}
+
+export const backupDue = (contracts: Contract[], today: ISODate, lastBackup: ISODate | null): boolean =>
+  contracts.length > 0 && (!lastBackup || addDays(lastBackup, BACKUP_EVERY_DAYS) <= today);

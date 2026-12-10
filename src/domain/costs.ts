@@ -1,0 +1,54 @@
+import { status } from './outlook';
+import type { Contract, Importance, Interval, ISODate } from './types';
+
+const PER_YEAR: Record<Interval, number> = { weekly: 52, monthly: 12, quarterly: 4, halfyearly: 2, yearly: 1, once: 0 };
+
+/** Was ein Vertrag dich selbst im Jahr kostet, in Cent. Einmalzahlungen zählen nicht als laufende Kosten. */
+export function yearlyCents(c: Contract): number {
+  return (c.ownShareCents ?? c.amountCents ?? 0) * PER_YEAR[c.interval];
+}
+
+/** Zählt in der Übersicht: läuft bereits und ist noch nicht beendet. */
+export const isRunning = (c: Contract, today: ISODate): boolean =>
+  status(c, today) !== 'ended' && (!c.start || c.start <= today);
+
+export interface Group<K> {
+  key: K;
+  yearly: number;
+  count: number;
+}
+
+function groupBy<K>(contracts: Contract[], keyOf: (c: Contract) => K): Group<K>[] {
+  const groups = new Map<K, Group<K>>();
+  for (const c of contracts) {
+    const key = keyOf(c);
+    const g = groups.get(key) ?? { key, yearly: 0, count: 0 };
+    g.yearly += yearlyCents(c);
+    g.count += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => b.yearly - a.yearly);
+}
+
+export interface CostSummary {
+  yearly: number;
+  byCategory: Group<string>[];
+  byImportance: Group<Importance | null>[];
+  taxYearly: number;
+  taxCount: number;
+  withoutAmount: number;
+}
+
+export function costSummary(all: Contract[], today: ISODate): CostSummary {
+  const running = all.filter((c) => isRunning(c, today));
+  const tax = running.filter((c) => c.taxRelevant);
+  const sum = (cs: Contract[]) => cs.reduce((s, c) => s + yearlyCents(c), 0);
+  return {
+    yearly: sum(running),
+    byCategory: groupBy(running, (c) => c.category),
+    byImportance: groupBy(running, (c) => c.importance),
+    taxYearly: sum(tax),
+    taxCount: tax.length,
+    withoutAmount: running.filter((c) => c.amountCents === null).length,
+  };
+}

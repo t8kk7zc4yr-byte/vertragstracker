@@ -23,6 +23,7 @@ export function Costs() {
       <p className="hint">
         Dein Anteil an allen laufenden Verträgen, auch gekündigten bis zu ihrem Ende. Einmalzahlungen zählen nicht mit.
         {s.withoutAmount > 0 && ` Bei ${plural(s.withoutAmount, 'Vertrag fehlt', 'Verträgen fehlen')} noch die Kosten.`}
+        {s.trialCount > 0 && ` ${plural(s.trialCount, 'Probeabo kommt', 'Probeabos kommen')} mit ${euro(s.trialYearly / scale)} ${unit} dazu, wenn du nicht kündigst.`}
       </p>
 
       <Bars title={`Nach Kategorie, ${unit}`} groups={s.byCategory} scale={scale} label={(k) => k} href={(k) => `#/vertraege/${encodeURIComponent(k)}`} />

@@ -25,7 +25,9 @@ export function confirmationDates(c: Contract): ISODate[] {
   const deadline = deadlineOfCancellation(c);
   // Eine Nachfrage muss vor Fristablauf kommen, solange eine zweite Kündigung noch hilft.
   if (deadline) dates.push(daysBetween(from, deadline) > 3 ? addDays(deadline, -3) : deadline);
-  return [...new Set(dates)].filter((d) => d > from && d <= x.endsOn).sort();
+  const open = [...new Set(dates)].filter((d) => d > from && d <= x.endsOn).sort();
+  // Endet der Vertrag schon vorher, etwa nach einer Probezeit, fragt die App wenigstens am letzten Tag.
+  return open.length === 0 && x.endsOn > from ? [x.endsOn] : open;
 }
 
 export const confirmationDue = (c: Contract, today: ISODate): boolean => awaitsConfirmation(c, today) && confirmationDates(c).some((d) => d <= today);

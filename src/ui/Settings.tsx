@@ -68,7 +68,7 @@ export function Settings() {
 
       <section className="block">
         <h2>Testdaten</h2>
-        <p>Fügt elf erfundene Verträge hinzu, deren Termine zum heutigen Tag passen.</p>
+        <p>Fügt zwölf erfundene Verträge hinzu, deren Termine zum heutigen Tag passen.</p>
         <button type="button" className="button" onClick={() => save(sampleContracts(today), 'Beispielverträge hinzugefügt')}>Beispielverträge hinzufügen</button>
       </section>
 

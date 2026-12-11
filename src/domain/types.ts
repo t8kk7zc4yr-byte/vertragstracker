@@ -50,6 +50,8 @@ export interface Contract {
   /** Tag des Vertragsschlusses, falls abweichend vom Beginn. */
   signedOn: ISODate | null;
   term: Term;
+  /** Kostenlose Probezeit vor der bezahlten Laufzeit; `term` beginnt am Tag danach. */
+  trial?: Trial | null;
 
   customerNo: string;
   contractNo: string;
@@ -75,6 +77,13 @@ export interface Contract {
   createdOn: ISODate;
 }
 
+export interface Trial {
+  /** Letzter kostenloser Tag. */
+  end: ISODate;
+  /** So viele Tage vorher muss die Kündigung da sein. */
+  noticeDays: number;
+}
+
 export interface Cancellation {
   sentOn: ISODate | null;
   endsOn: ISODate;
@@ -93,6 +102,8 @@ export interface CalendarCopy {
 }
 
 export const DEFAULT_REMINDER_DAYS = [30, 14, 3];
+/** Probezeiten sind kurz, deshalb zählt auch der letzte Tag selbst. */
+export const TRIAL_REMINDER_DAYS = [3, 1, 0];
 
 export const CATEGORIES = [
   'Wohnen',

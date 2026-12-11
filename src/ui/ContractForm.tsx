@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { calendarState } from '../domain/calendar';
 import { LAW_KINDS } from '../domain/law';
+import { addDays, termEnd } from '../domain/dates';
 import { outlook } from '../domain/outlook';
 import { emptyContract, TEMPLATES } from '../domain/templates';
 import { CATEGORIES, type Contract, type Unit } from '../domain/types';
@@ -9,6 +10,9 @@ import { dayLong, euroInput, IMPORTANCE, INTERVALS, parseEuro } from './format';
 import { useVault } from './vault-context';
 
 const UNITS: Record<Unit, string> = { days: 'Tage', weeks: 'Wochen', months: 'Monate' };
+const TRIAL_LENGTHS: [string, (start: string) => string][] = [
+  ['7 Tage', (s) => addDays(s, 6)], ['14 Tage', (s) => addDays(s, 13)], ['30 Tage', (s) => addDays(s, 29)], ['1 Monat', (s) => termEnd(s, 1)],
+];
 const NEW_CATEGORY = '\u0000neu';
 
 export function ContractForm({ contract }: { contract?: Contract }) {
@@ -34,12 +38,13 @@ export function ContractForm({ contract }: { contract?: Contract }) {
     setDraft((old) => ({ ...old, category, lawKind: old.lawKind === lawKindFor(old.category) ? lawKindFor(category) : old.lawKind }));
 
   const applyTemplate = (id: string) => {
-    const next = { ...emptyContract(today), id: base.id, ...TEMPLATES.find((t) => t.id === id)!.preset(today) };
+    const chosen = TEMPLATES.find((t) => t.id === id)!;
+    const next = { ...emptyContract(today), id: base.id, ...chosen.preset(today) };
     const fresh = toDraft(next);
     setTemplate(id);
     setBase(next);
     // Bereits Eingetipptes bleibt stehen, die Vorlage füllt nur Laufzeit und Einordnung.
-    setDraft((old) => ({ ...fresh, name: old.name, provider: old.provider, amount: old.amount, start: old.start, payment: old.payment, notes: old.notes }));
+    setDraft((old) => ({ ...fresh, name: old.name, provider: old.provider, amount: old.amount, start: old.start, payment: old.payment, notes: old.notes, trial: !!chosen.trial || (old.trial && !!old.trialEnd), trialEnd: old.trialEnd, trialNotice: old.trialNotice }));
     setErrors({});
     setCustomCategory(false);
   };
@@ -143,6 +148,24 @@ export function ContractForm({ contract }: { contract?: Contract }) {
       <fieldset>
         <legend>Laufzeit und Kündigung</legend>
         <Field label="Vertragsbeginn"><input type="date" {...text('start')} /></Field>
+        <Check label="Beginnt mit einer kostenlosen Probezeit" checked={d.trial} onChange={(v) => set('trial', v)} />
+        {d.trial && (
+          <>
+            <div className="chips" role="group" aria-label="Dauer der Probezeit">
+              {TRIAL_LENGTHS.map(([label, end]) => {
+                const date = end(d.start || today);
+                return (
+                  <button key={label} type="button" aria-pressed={d.trialEnd === date} onClick={() => { set('start', d.start || today); set('trialEnd', date); }}>{label}</button>
+                );
+              })}
+            </div>
+            <div className="fields">
+              <Field label="Letzter kostenloser Tag" error={errors.trialEnd}><input type="date" {...text('trialEnd')} /></Field>
+              <Field label="Kündigen, Tage vorher" error={errors.trialNotice}><input {...text('trialNotice')} inputMode="numeric" /></Field>
+            </div>
+            <p className="hint">Lass mindestens einen Tag Puffer, denn manche Probezeiten enden mitten am Tag. Die folgenden Angaben gelten für die Zeit danach.</p>
+          </>
+        )}
         <div className="segments" role="group" aria-label="Art der Laufzeit">
           {([['renewing', 'Verlängert sich'], ['open', 'Unbefristet'], ['fixed', 'Endet von selbst']] as const).map(([k, label]) => (
             <button key={k} type="button" aria-pressed={d.termKind === k} onClick={() => set('termKind', k)}>{label}</button>
@@ -206,7 +229,8 @@ export function ContractForm({ contract }: { contract?: Contract }) {
 
         <p className="result" role="status">
           {o.kind === 'incomplete' && `Für Erinnerungen fehlt noch: ${o.missing.join(' und ')}.`}
-          {o.kind === 'deadline' && <>Die Kündigung muss bis <strong>{dayLong(o.deadline)}</strong> eingehen, dann endet der Vertrag am {dayLong(o.end)}.</>}
+          {o.kind === 'deadline' && o.trial && <>Kündige bis <strong>{dayLong(o.deadline)}</strong>, sonst wird es ab {dayLong(addDays(o.end, 1))} kostenpflichtig. Die App erinnert dich 3 Tage und 1 Tag vorher und am letzten Tag.</>}
+          {o.kind === 'deadline' && !o.trial && <>Die Kündigung muss bis <strong>{dayLong(o.deadline)}</strong> eingehen, dann endet der Vertrag am {dayLong(o.end)}.</>}
           {o.kind === 'anytime' && <>Laufend kündbar, frühestens zum <strong>{dayLong(o.end)}</strong>. Die App fragt einmal im Quartal nach.</>}
           {o.kind === 'ends' && <>Der Vertrag endet am <strong>{dayLong(o.end)}</strong> von selbst.</>}
         </p>

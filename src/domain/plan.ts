@@ -19,6 +19,9 @@ export const BACKUP_EVERY_DAYS = 30;
 
 const short = (name: string) => (name.length > 80 ? `${name.slice(0, 79)}…` : name);
 
+// Feste Daten statt „morgen“: Der Server holt verpasste Nachrichten bis zu drei Tage lang nach.
+const trialText = (c: Contract, deadline: ISODate) => `Kündige bis ${longDate(deadline)}, sonst kostet es ab ${longDate(addDays(c.trial!.end, 1))} Geld.`;
+
 /**
  * Alle Erinnerungen der nächsten zwei Jahre, auch für spätere Verlängerungen. So warnt der Server
  * weiter, selbst wenn die App lange nicht geöffnet wird.
@@ -51,8 +54,8 @@ export function noticePlan(contracts: Contract[], today: ISODate, lastBackup: IS
         plan.push({
           key: `${c.id}/${key.date}/${r.daysBefore}`,
           due: r.date,
-          title: `${key.kind === 'deadline' ? 'Kündigungsfrist' : 'Vertragsende'}: ${short(c.name)}`,
-          body: key.kind === 'deadline' ? `Die Kündigung muss bis ${longDate(key.date)} eingegangen sein.` : `Der Vertrag endet am ${longDate(key.date)} von selbst.`,
+          title: `${{ deadline: 'Kündigungsfrist', trial: 'Probezeit endet', ends: 'Vertragsende' }[key.kind]}: ${short(c.name)}`,
+          body: key.kind === 'trial' ? trialText(c, key.date) : key.kind === 'deadline' ? `Die Kündigung muss bis ${longDate(key.date)} eingegangen sein.` : `Der Vertrag endet am ${longDate(key.date)} von selbst.`,
           url: `#/vertrag/${c.id}`,
         });
       }

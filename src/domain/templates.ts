@@ -3,6 +3,8 @@ import type { Contract, ISODate, Term } from './types';
 export interface Template {
   id: string;
   label: string;
+  /** Fragt nach dem Ende der kostenlosen Zeit. */
+  trial?: true;
   preset: (today: ISODate) => Partial<Contract>;
 }
 
@@ -29,6 +31,7 @@ export const TEMPLATES: Template[] = [
     }),
   },
   { id: 'streaming', label: 'Streaming', preset: () => ({ category: 'Streaming & Medien', lawKind: 'general', term: renewing(1, { n: 1, unit: 'days' }) }) },
+  { id: 'trial', label: 'Probeabo', trial: true, preset: () => ({ category: 'Software & Apps', lawKind: 'general', term: renewing(1, { n: 1, unit: 'days' }) }) },
   { id: 'app', label: 'App- oder Jahresabo', preset: () => ({ category: 'Software & Apps', lawKind: 'general', interval: 'yearly', term: renewing(12, { n: 1, unit: 'days' }) }) },
   { id: 'gym', label: 'Fitnessstudio', preset: () => ({ category: 'Fitness & Freizeit', lawKind: 'general', term: thenMonthly(12) }) },
   { id: 'fixed', label: 'Befristeter Vertrag', preset: () => ({ term: { kind: 'fixed', endDate: null } }) },
@@ -44,7 +47,7 @@ export function emptyContract(today: ISODate): Contract {
     customerNo: '', contractNo: '', cancelVia: '', notes: '',
     taxRelevant: false, importance: null, lawKind: 'general',
     reminderDays: null, quarterlyCheck: true,
-    keptDeadline: null, reviewedOn: null, cancellation: null, calendar: null,
+    keptDeadline: null, reviewedOn: null, cancellation: null, calendar: null, trial: null,
     createdOn: today,
   };
 }

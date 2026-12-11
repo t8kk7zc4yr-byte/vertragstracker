@@ -57,6 +57,11 @@ export function sampleContracts(today: ISODate): Contract[] {
       term: { kind: 'renewing', firstMonths: 1, firstEnd: null, notice: { n: 1, unit: 'days' }, renewal: { kind: 'months', n: 1 } },
     }),
     make({
+      name: 'Sprachkurs-App', provider: 'Wortschatz', category: 'Software & Apps', amountCents: 5999, interval: 'yearly',
+      start: addDays(today, -4), payment: 'Kreditkarte', importance: 'dispensable', trial: { end: addDays(today, 2), noticeDays: 1 },
+      term: { kind: 'renewing', firstMonths: 12, firstEnd: null, notice: { n: 1, unit: 'days' }, renewal: { kind: 'open', notice: month } },
+    }),
+    make({
       name: 'Laptop-Leasing', provider: 'Gerätepark GmbH', category: 'Finanzen', amountCents: 4150,
       start: addMonths(today, -22), payment: 'Girokonto', importance: 'useful', taxRelevant: true, lawKind: 'none',
       term: { kind: 'fixed', endDate: addDays(today, 48) },

@@ -6,7 +6,7 @@ import type { CalendarCopy, Contract, ISODate } from './types';
 export function wantedCopy(c: Contract, today: ISODate): CalendarCopy | null {
   const key = keyDate(c, today);
   if (!key || key.date === c.keptDeadline) return null;
-  return { date: key.date, days: reminderDays(c), name: c.name, sequence: (c.calendar?.sequence ?? -1) + 1 };
+  return { date: key.date, days: reminderDays(c, today), name: c.name, sequence: (c.calendar?.sequence ?? -1) + 1 };
 }
 
 /**
@@ -96,11 +96,12 @@ export function buildIcs(contracts: Contract[], today: ISODate, withQuarterlyChe
     const key = keyDate(c, today);
     const copy = wantedCopy(c, today);
     if (!key || !copy) continue;
-    const isDeadline = key.kind === 'deadline';
-    const title = `${isDeadline ? 'Kündigungsfrist' : 'Vertragsende'}: ${c.name}`;
-    const text = isDeadline
-      ? 'Letzter Tag, an dem die Kündigung beim Anbieter eingegangen sein muss.'
-      : 'Der Vertrag endet heute von selbst.';
+    const [label, text] = {
+      deadline: ['Kündigungsfrist', 'Letzter Tag, an dem die Kündigung beim Anbieter eingegangen sein muss.'],
+      trial: ['Probeabo kündigen', 'Letzter Tag, um vor Beginn der Kosten zu kündigen.'],
+      ends: ['Vertragsende', 'Der Vertrag endet heute von selbst.'],
+    }[key.kind];
+    const title = `${label}: ${c.name}`;
     const alarms = copy.days.filter((d) => addDays(copy.date, -d) >= today).flatMap((d) => alarm(d, title));
     lines.push(...event(c.id, copy.date, title, text, copy.sequence, stamp, alarms));
   }

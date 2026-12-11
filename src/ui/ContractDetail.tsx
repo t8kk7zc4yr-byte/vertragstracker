@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { calendarState, wantedCopy } from '../domain/calendar';
 import { awaitsConfirmation, confirmationDates } from '../domain/cancellation';
 import { yearlyCents } from '../domain/costs';
-import { workdayOnOrBefore } from '../domain/dates';
+import { addDays, workdayOnOrBefore } from '../domain/dates';
 import { checkClauses, claudePrompt } from '../domain/law';
 import { keyDate, outlook, reminders, status } from '../domain/outlook';
 import type { Contract } from '../domain/types';
@@ -10,7 +10,7 @@ import { CalendarDialog } from './CalendarDialog';
 import { CancelDialog } from './CancelDialog';
 import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
 import { Dialog } from './Dialog';
-import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, termText, VIA } from './format';
+import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, priceText, termText, VIA } from './format';
 import { Icon } from './Icon';
 import { useVault } from './vault-context';
 
@@ -69,7 +69,15 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
         {state === 'active' && o.kind === 'anytime' && (
           <p className="lead">Laufend kündbar. Geht die Kündigung heute ein, endet der Vertrag voraussichtlich am <strong>{dayLong(o.end)}</strong>.</p>
         )}
-        {state === 'active' && o.kind === 'deadline' && (
+        {state === 'active' && o.kind === 'deadline' && o.trial && (
+          <>
+            <p className="lead">Kostenlose Probezeit. Kündige bis <strong>{dayLong(o.deadline)}</strong>, {inDays(today, o.deadline)}.</p>
+            <p>
+              Sonst wird es ab {day(addDays(o.end, 1))} kostenpflichtig{priceText(c) && ` mit ${priceText(c)}`}{o.renewsUntil && ` und läuft mindestens bis ${day(o.renewsUntil)}`}.
+            </p>
+          </>
+        )}
+        {state === 'active' && o.kind === 'deadline' && !o.trial && (
           <>
             <p className="lead">
               Kündigung muss bis <strong>{dayLong(o.deadline)}</strong> eingehen, {inDays(today, o.deadline)}.
@@ -91,7 +99,7 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
         )}
         <div className="actions">
           {state === 'active' && <button type="button" className="button primary" onClick={() => setDialog('cancel')}>Kündigen</button>}
-          {state === 'active' && key?.kind === 'deadline' && !kept && (
+          {state === 'active' && key && key.kind !== 'ends' && !kept && (
             <button type="button" className="button" onClick={() => save([{ ...c, keptDeadline: key.date }], 'Wird behalten, nächste Warnung zur folgenden Frist')}>Behalten</button>
           )}
           {kept && <button type="button" className="button" onClick={() => save([{ ...c, keptDeadline: null }], 'Warnungen sind wieder an')}>Doch wieder warnen</button>}
@@ -122,6 +130,7 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
         <Facts
           rows={[
             ['Beginn', c.start && day(c.start)],
+            ['Probezeit', c.trial && `Kostenlos bis ${day(c.trial.end)}, kündbar bis ${day(addDays(c.trial.end, -c.trial.noticeDays))}`],
             ['Abgeschlossen', c.signedOn && day(c.signedOn)],
             ['Laufzeit', termText(c)],
             ['Kündigungsfrist', c.term.kind !== 'fixed' && c.term.notice && noticeText(c.term.notice)],

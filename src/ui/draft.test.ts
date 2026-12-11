@@ -16,7 +16,8 @@ it('Bearbeiten ohne Änderung lässt jeden Vertrag unverändert', () => {
 it('übernimmt jede Vorlage mit nur Name und Kosten', () => {
   for (const t of TEMPLATES) {
     const base = { ...emptyContract(today), ...t.preset(today) };
-    const { contract, errors } = fromDraft({ ...toDraft(base), name: 'X', amount: '5' }, base);
+    const { contract, errors } = fromDraft({ ...toDraft(base), name: 'X', amount: '5', trialEnd: '2026-12-16', trial: !!t.trial }, base);
+    expect(!!contract.trial).toBe(!!t.trial);
     expect(errors).toEqual({});
     expect(contract.term).toEqual(base.term);
   }
@@ -32,5 +33,8 @@ it('nennt fehlende und unlesbare Angaben beim Feld', () => {
   expect(errorsFor({ renewalKind: 'months', renewalMonths: '0' })).toEqual(['renewalMonths']);
   expect(errorsFor({ termKind: 'fixed', start: '2026-05-01', endDate: '2026-04-01' })).toEqual(['endDate']);
   expect(errorsFor({ ownReminders: true, reminderDays: 'bald' })).toEqual(['reminderDays']);
+  expect(errorsFor({ trial: true })).toEqual(['trialEnd']);
+  expect(errorsFor({ trial: true, start: '2026-12-10', trialEnd: '2026-12-01' })).toEqual(['trialEnd']);
+  expect(errorsFor({ trial: true, trialEnd: '2026-12-16', termKind: 'fixed', endDate: '2026-12-10' })).toEqual(['endDate']);
   expect(parseDays('60, 30;7')).toEqual([60, 30, 7]);
 });

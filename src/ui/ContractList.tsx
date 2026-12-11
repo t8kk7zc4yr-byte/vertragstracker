@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { yearlyCents } from '../domain/costs';
 import { awaitsConfirmation } from '../domain/cancellation';
-import { keyDate, outlook, status, type Status } from '../domain/outlook';
+import { inTrial, keyDate, outlook, status, type Status } from '../domain/outlook';
 import type { Contract, ISODate } from '../domain/types';
 import { day, euro, inDays } from './format';
 import { Icon } from './Icon';
@@ -20,6 +20,7 @@ export function statusText(c: Contract, today: ISODate): string {
   if (o.kind === 'incomplete') return 'Angaben fehlen';
   if (o.kind === 'ends') return o.end < today ? `Beendet am ${day(o.end)}` : `Endet ${inDays(today, o.end)}`;
   if (o.kind === 'anytime') return 'Laufend kündbar';
+  if (o.trial) return `Probezeit, kündbar bis ${day(o.deadline)}`;
   return `Frist ${inDays(today, o.deadline)}`;
 }
 
@@ -90,7 +91,7 @@ export function ContractList({ category: initialCategory = '' }: { category?: st
               <a className="row-link" href={`#/vertrag/${c.id}`}>
                 <span>{c.name}<small className="hint">{[c.provider, c.category].filter(Boolean).join(', ')}</small></span>
                 <span className="hint">{statusText(c, today)}</span>
-                <span className="num">{c.amountCents === null ? 'Kosten offen' : c.interval === 'once' ? euro(c.ownShareCents ?? c.amountCents) : `${euro(yearlyCents(c) / 12)}/M.`}</span>
+                <span className="num">{inTrial(c, today) ? 'kostenlos' : c.amountCents === null ? 'Kosten offen' : c.interval === 'once' ? euro(c.ownShareCents ?? c.amountCents) : `${euro(yearlyCents(c) / 12)}/M.`}</span>
               </a>
             </li>
           ))}

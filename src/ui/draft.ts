@@ -13,6 +13,7 @@ export interface Draft {
   renewalKind: 'open' | 'months'; renewalMonths: string; laterNoticeN: string; laterNoticeUnit: Unit;
   endsAt: 'any' | 'month' | 'quarter' | 'year';
   endDate: string;
+  trial: boolean; trialEnd: string; trialNotice: string;
   customerNo: string; contractNo: string; cancelVia: string; notes: string; providerAddress: string; providerEmail: string;
   taxRelevant: boolean; importance: Importance | ''; lawKind: LawKind;
   ownReminders: boolean; reminderDays: string; quarterlyCheck: boolean;
@@ -36,6 +37,7 @@ export function toDraft(c: Contract): Draft {
     laterNoticeN: renewal?.kind === 'open' ? String(renewal.notice.n) : '1', laterNoticeUnit: renewal?.kind === 'open' ? renewal.notice.unit : 'months',
     endsAt: t.kind === 'open' ? t.endsAt : 'month',
     endDate: t.kind === 'fixed' ? (t.endDate ?? '') : '',
+    trial: !!c.trial, trialEnd: c.trial?.end ?? '', trialNotice: String(c.trial?.noticeDays ?? 1),
     customerNo: c.customerNo, contractNo: c.contractNo, cancelVia: c.cancelVia, notes: c.notes, providerAddress: c.providerAddress ?? '', providerEmail: c.providerEmail ?? '',
     taxRelevant: c.taxRelevant, importance: c.importance ?? '', lawKind: c.lawKind,
     ownReminders: c.reminderDays !== null, reminderDays: (c.reminderDays ?? DEFAULT_REMINDER_DAYS).join(', '), quarterlyCheck: c.quarterlyCheck,
@@ -100,6 +102,13 @@ export function fromDraft(d: Draft, base: Contract): { contract: Contract; error
     term = { kind: 'renewing', firstMonths: byDate ? null : number('firstMonths', 1, 600), firstEnd, notice: notice('noticeN', d.noticeUnit), renewal };
   }
 
+  const trialEnd = d.trial ? date(d.trialEnd) : null;
+  const trialNotice = d.trial ? number('trialNotice', 0, 60) : null;
+  if (d.trial && !trialEnd) errors.trialEnd = 'Bis wann ist es kostenlos?';
+  if (trialEnd && d.start && trialEnd < d.start) errors.trialEnd = 'Das Ende liegt vor dem Beginn.';
+  if (trialEnd && term.kind === 'fixed' && term.endDate && term.endDate <= trialEnd) errors.endDate ??= 'Das Ende liegt noch in der Probezeit.';
+  if (trialEnd && term.kind === 'renewing' && term.firstEnd && term.firstEnd <= trialEnd) errors.firstEnd ??= 'Das Ende liegt noch in der Probezeit.';
+
   const reminderDays = d.ownReminders ? parseDays(d.reminderDays) : null;
   if (d.ownReminders && !reminderDays) errors.reminderDays = 'Tage mit Komma trennen, zum Beispiel 60, 30, 7.';
 
@@ -109,7 +118,7 @@ export function fromDraft(d: Draft, base: Contract): { contract: Contract; error
       ...base,
       name: d.name.trim(), provider: d.provider.trim(), category: d.category.trim() || 'Sonstiges',
       amountCents, interval: d.interval, ownShareCents, payment: d.payment.trim(),
-      start: date(d.start), signedOn: date(d.signedOn), term,
+      start: date(d.start), signedOn: date(d.signedOn), term, trial: trialEnd ? { end: trialEnd, noticeDays: trialNotice ?? 1 } : null,
       customerNo: d.customerNo.trim(), contractNo: d.contractNo.trim(), cancelVia: d.cancelVia.trim(), notes: d.notes.trim(),
       providerAddress: d.providerAddress.trim(), providerEmail: d.providerEmail.trim(),
       taxRelevant: d.taxRelevant, importance: d.importance || null, lawKind: d.lawKind,

@@ -1,4 +1,4 @@
-import { status } from './outlook';
+import { inTrial, status } from './outlook';
 import type { Contract, Importance, Interval, ISODate } from './types';
 
 const PER_YEAR: Record<Interval, number> = { weekly: 52, monthly: 12, quarterly: 4, halfyearly: 2, yearly: 1, once: 0 };
@@ -8,9 +8,9 @@ export function yearlyCents(c: Contract): number {
   return (c.ownShareCents ?? c.amountCents ?? 0) * PER_YEAR[c.interval];
 }
 
-/** Zählt in der Übersicht: läuft bereits und ist noch nicht beendet. */
+/** Zählt in der Übersicht: kostet bereits etwas und ist noch nicht beendet. */
 export const isRunning = (c: Contract, today: ISODate): boolean =>
-  status(c, today) !== 'ended' && (!c.start || c.start <= today);
+  status(c, today) !== 'ended' && (!c.start || c.start <= today) && !inTrial(c, today);
 
 export interface Group<K> {
   key: K;
@@ -37,11 +37,15 @@ export interface CostSummary {
   taxYearly: number;
   taxCount: number;
   withoutAmount: number;
+  /** Kommt dazu, wenn laufende Probezeiten nicht gekündigt werden. */
+  trialYearly: number;
+  trialCount: number;
 }
 
 export function costSummary(all: Contract[], today: ISODate): CostSummary {
   const running = all.filter((c) => isRunning(c, today));
   const tax = running.filter((c) => c.taxRelevant);
+  const trials = all.filter((c) => status(c, today) === 'active' && inTrial(c, today));
   const sum = (cs: Contract[]) => cs.reduce((s, c) => s + yearlyCents(c), 0);
   return {
     yearly: sum(running),
@@ -50,5 +54,7 @@ export function costSummary(all: Contract[], today: ISODate): CostSummary {
     taxYearly: sum(tax),
     taxCount: tax.length,
     withoutAmount: running.filter((c) => c.amountCents === null).length,
+    trialYearly: sum(trials),
+    trialCount: trials.length,
   };
 }

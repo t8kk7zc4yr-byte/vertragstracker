@@ -34,6 +34,12 @@ export const euroInput = (cents: number | null) => (cents === null ? '' : (cents
 export const INTERVALS: Record<Interval, string> = {
   weekly: 'pro Woche', monthly: 'pro Monat', quarterly: 'pro Quartal', halfyearly: 'pro Halbjahr', yearly: 'pro Jahr', once: 'einmalig',
 };
+/** „59,99 € pro Jahr“, dein eigener Anteil; null ohne Betrag. */
+export function priceText(c: Contract): string | null {
+  const cents = c.ownShareCents ?? c.amountCents;
+  return cents === null ? null : `${euro(cents)} ${INTERVALS[c.interval]}`;
+}
+
 export const VIA: Record<CancelVia, { label: string; by: string }> = {
   online: { label: 'Online', by: 'online' }, email: { label: 'E-Mail', by: 'per E-Mail' }, letter: { label: 'Brief', by: 'per Brief' },
 };

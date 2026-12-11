@@ -1,5 +1,5 @@
 import { addDays, addMonths, daysBetween, endAfterNotice, latestReceipt, maxDate, periodEnd, quarterStart, termEnd } from './dates';
-import { DEFAULT_REMINDER_DAYS, type Contract, type ISODate, type Notice } from './types';
+import { DEFAULT_REMINDER_DAYS, TRIAL_REMINDER_DAYS, type Contract, type ISODate, type Notice } from './types';
 
 /** Was als Nächstes ansteht. */
 export type Outlook =
@@ -7,7 +7,15 @@ export type Outlook =
   /** Befristeter Vertrag läuft aus. */
   | { kind: 'ends'; end: ISODate }
   /** Kündigung muss bis `deadline` eingehen, sonst läuft der Vertrag weiter bis `renewsUntil` (null = unbefristet). */
-  | { kind: 'deadline'; deadline: ISODate; end: ISODate; renewsUntil: ISODate | null; missed: Missed | null }
+  | {
+      kind: 'deadline';
+      deadline: ISODate;
+      end: ISODate;
+      renewsUntil: ISODate | null;
+      missed: Missed | null;
+      /** Die Frist beendet eine Probezeit; danach kostet der Vertrag. */
+      trial?: true;
+    }
   /** Laufend kündbar; `end` ist das frühestmögliche Ende bei Kündigung heute. */
   | { kind: 'anytime'; end: ISODate; missed: Missed | null };
 
@@ -20,6 +28,23 @@ export interface Missed {
 const SHORT_CYCLE_MONTHS = 3;
 
 export function outlook(c: Contract, today: ISODate): Outlook {
+  if (!c.trial) return paidOutlook(c, today);
+  const { end, noticeDays } = c.trial;
+  const deadline = addDays(end, -noticeDays);
+  const start = addDays(end, 1);
+  if (today <= deadline) {
+    const t = c.term;
+    const renewsUntil = t.kind === 'fixed' ? t.endDate : t.kind === 'open' ? null : (t.firstEnd ?? (t.firstMonths ? termEnd(start, t.firstMonths) : null));
+    return { kind: 'deadline', deadline, end, renewsUntil, missed: null, trial: true };
+  }
+  const o = paidOutlook({ ...c, start }, today);
+  return (o.kind === 'deadline' || o.kind === 'anytime') && !o.missed ? { ...o, missed: { deadline, end } } : o;
+}
+
+/** In der Probezeit fallen keine Kosten an. */
+export const inTrial = (c: Contract, today: ISODate): boolean => !!c.trial && today <= c.trial.end;
+
+function paidOutlook(c: Contract, today: ISODate): Outlook {
   const t = c.term;
 
   if (t.kind === 'fixed') {
@@ -87,14 +112,18 @@ export function status(c: Contract, today: ISODate): Status {
   return 'active';
 }
 
-export const reminderDays = (c: Contract): number[] =>
-  [...new Set(c.reminderDays ?? DEFAULT_REMINDER_DAYS)].sort((a, b) => b - a);
+/** In der Probezeit gelten eigene, kurze Abstände. */
+export function reminderDays(c: Contract, today: ISODate): number[] {
+  const o = outlook(c, today);
+  const days = o.kind === 'deadline' && o.trial ? TRIAL_REMINDER_DAYS : (c.reminderDays ?? DEFAULT_REMINDER_DAYS);
+  return [...new Set(days)].sort((a, b) => b - a);
+}
 
 /** Der Tag, an dem Erinnerungen und Kalendereintrag hängen, oder null. */
-export function keyDate(c: Contract, today: ISODate): { date: ISODate; kind: 'deadline' | 'ends' } | null {
+export function keyDate(c: Contract, today: ISODate): { date: ISODate; kind: 'deadline' | 'trial' | 'ends' } | null {
   if (status(c, today) !== 'active') return null;
   const o = outlook(c, today);
-  if (o.kind === 'deadline') return { date: o.deadline, kind: 'deadline' };
+  if (o.kind === 'deadline') return { date: o.deadline, kind: o.trial ? 'trial' : 'deadline' };
   if (o.kind === 'ends') return { date: o.end, kind: 'ends' };
   return null;
 }
@@ -110,7 +139,7 @@ export function reminders(c: Contract, today: ISODate): Reminder[] {
   const key = keyDate(c, today);
   if (key) {
     if (c.keptDeadline === key.date) return [];
-    return reminderDays(c)
+    return reminderDays(c, today)
       .map((d) => ({ date: addDays(key.date, -d), daysBefore: d }))
       .filter((r) => r.date >= today);
   }

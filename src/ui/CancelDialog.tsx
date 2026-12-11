@@ -45,6 +45,8 @@ export function CancelDialog({ contract, onClose }: { contract: Contract; onClos
       )}
       {!before && o.kind === 'ends' && <p>Der Vertrag endet am <strong>{dayLong(o.end)}</strong> von selbst. Kündigen musst du nur, wenn du früher heraus willst und darfst.</p>}
 
+      {!before && o.kind === 'deadline' && o.trial && <p className="hint">Manche Anbieter sperren den Zugang sofort nach der Kündigung. Schau vorher nach, wenn du bis zum Ende testen willst.</p>}
+
       <h3>Schritt 1: Kündigen</h3>
       <div className="segments" role="group" aria-label="Kündigungsweg">
         {(Object.keys(VIA) as CancelVia[]).map((v) => (

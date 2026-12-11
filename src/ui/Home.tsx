@@ -3,14 +3,14 @@ import { calendarTodos } from '../domain/calendar';
 import { confirmationDue, deadlineOfCancellation } from '../domain/cancellation';
 import { costSummary, yearlyCents } from '../domain/costs';
 import { backupDue } from '../domain/plan';
-import { daysBetween, workdayOnOrBefore } from '../domain/dates';
+import { addDays, daysBetween, workdayOnOrBefore } from '../domain/dates';
 import { keyDate, outlook, quarterlyCheckDue, recentlyMissed, reminderDays, status, type Outlook } from '../domain/outlook';
 import type { Contract, ISODate } from '../domain/types';
 import { useBackup } from './BackupDialogs';
 import { CalendarDialog } from './CalendarDialog';
 import { CancelDialog } from './CancelDialog';
 import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
-import { day, dayLong, euro, euroRound, inDays } from './format';
+import { day, dayLong, euro, euroRound, inDays, priceText } from './format';
 import { Icon } from './Icon';
 import { useVault } from './vault-context';
 
@@ -29,7 +29,7 @@ export function Home() {
       return key && c.keptDeadline !== key.date ? [{ c, ...key, left: daysBetween(today, key.date) }] : [];
     })
     .sort((a, b) => a.left - b.left);
-  const isDue = (d: (typeof dated)[number]) => d.left <= Math.max(0, ...reminderDays(d.c));
+  const isDue = (d: (typeof dated)[number]) => d.left <= Math.max(0, ...reminderDays(d.c, today));
   const due = dated.filter(isDue);
   const soon = dated.filter((d) => !isDue(d) && d.left <= SOON_DAYS);
   const missed = contracts.flatMap((c) => {
@@ -174,7 +174,7 @@ export function Home() {
               <li key={c.id}>
                 <a className="row-link" href={`#/vertrag/${c.id}`}>
                   <span>{c.name}</span>
-                  <span className="hint">{kind === 'ends' ? 'Endet' : 'Kündigungsfrist'} {inDays(today, date)}</span>
+                  <span className="hint">{{ ends: 'Endet', trial: 'Probezeit, Kündigungsfrist', deadline: 'Kündigungsfrist' }[kind]} {inDays(today, date)}</span>
                   <span className="num">{day(date)}</span>
                 </a>
               </li>
@@ -205,24 +205,28 @@ function afterMissed(o: Outlook): string {
 }
 
 function Decision({ c, date, kind, left, today, onKeep, onCancel }: {
-  c: Contract; date: ISODate; kind: 'deadline' | 'ends'; left: number; today: ISODate; onKeep: () => void; onCancel: () => void;
+  c: Contract; date: ISODate; kind: 'deadline' | 'trial' | 'ends'; left: number; today: ISODate; onKeep: () => void; onCancel: () => void;
 }) {
   const o = outlook(c, today);
-  const days = reminderDays(c);
-  const urgent = left <= Math.min(...days, 3);
+  const days = reminderDays(c, today);
+  const urgent = left <= (kind === 'trial' ? 1 : Math.min(...days, 3));
   const workday = workdayOnOrBefore(date);
   return (
     <article className={urgent ? 'decision urgent' : 'decision'}>
       <div className="decision-top">
         <div>
           <h2><a href={`#/vertrag/${c.id}`}>{c.name}</a></h2>
-          <p className="hint">{[c.provider, c.amountCents !== null && `${euro(yearlyCents(c) / 12)} im Monat`].filter(Boolean).join(', ')}</p>
+          <p className="hint">{[c.provider, kind === 'trial' ? 'kostenlose Probezeit' : c.amountCents !== null && `${euro(yearlyCents(c) / 12)} im Monat`].filter(Boolean).join(', ')}</p>
         </div>
         <p className="countdown">{left === 0 ? 'heute' : left === 1 ? 'morgen' : <><strong>{left}</strong> Tage</>}</p>
       </div>
       <Track left={left} days={days} />
       {kind === 'ends' ? (
         <p>Der Vertrag endet am <strong>{dayLong(date)}</strong> von selbst. Kümmere dich um Ersatz, falls du ihn brauchst.</p>
+      ) : kind === 'trial' ? (
+        <p>
+          Kündige bis <strong>{dayLong(date)}</strong>, wenn du es nicht behalten willst. {o.kind === 'deadline' && trialConsequence(c, o)}
+        </p>
       ) : (
         <p>
           Die Kündigung muss bis <strong>{dayLong(date)}</strong> beim Anbieter sein.
@@ -242,6 +246,12 @@ function Decision({ c, date, kind, left, today, onKeep, onCancel }: {
       </div>
     </article>
   );
+}
+
+function trialConsequence(c: Contract, o: Extract<Outlook, { kind: 'deadline' }>): string {
+  const price = priceText(c);
+  const from = day(addDays(o.end, 1));
+  return `Sonst ${price ? `kostet es ab ${from} ${price}` : `wird es ab ${from} kostenpflichtig`}${o.renewsUntil ? `, mindestens bis ${day(o.renewsUntil)}` : ''}.`;
 }
 
 function consequence(c: Contract, o: Extract<Outlook, { kind: 'deadline' }>): string {

@@ -2,6 +2,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { calendarState } from '../domain/calendar';
 import { LAW_KINDS } from '../domain/law';
 import { addDays, termEnd } from '../domain/dates';
+import { correctCurrentPrice } from '../domain/price';
 import { outlook } from '../domain/outlook';
 import { emptyContract, TEMPLATES } from '../domain/templates';
 import { CATEGORIES, type Contract, type Unit } from '../domain/types';
@@ -65,7 +66,7 @@ export function ContractForm({ contract }: { contract?: Contract }) {
       return;
     }
     const stale = contract && calendarState(contract, today) === 'current' && calendarState(result.contract, today) !== 'current';
-    if (await save([result.contract], stale ? 'Gespeichert. Bitte auch den Kalender anpassen.' : 'Gespeichert')) location.hash = `#/vertrag/${result.contract.id}`;
+    if (await save([correctCurrentPrice(result.contract, today)], stale ? 'Gespeichert. Bitte auch den Kalender anpassen.' : 'Gespeichert')) location.hash = `#/vertrag/${result.contract.id}`;
   };
 
   return (
@@ -123,6 +124,9 @@ export function ContractForm({ contract }: { contract?: Contract }) {
             </select>
           </Field>
         </div>
+        {contract && contract.amountCents !== null && parseEuro(d.amount) !== null && parseEuro(d.amount) !== contract.amountCents && (
+          <p className="hint">Das korrigiert den heutigen Preis. Hat sich der Preis geändert, trag das beim Vertrag unter „Neuer Preis“ ein. Dann bleibt der alte im Verlauf.</p>
+        )}
         <Check label="Ich teile mir die Kosten" checked={d.shared} onChange={(v) => set('shared', v)} />
         {d.shared && (
           <Field label="Mein Anteil in Euro" error={errors.share}>

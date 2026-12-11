@@ -20,7 +20,7 @@ export function LetterEditor({ contract: c, as, letter, fileName }: { contract: 
   const [own, setOwn] = useState<string | null>(null);
 
   const body = own ?? letter.body;
-  const missing = [!name.trim() && 'dein Name', as === 'letter' && !address.trim() && 'deine Anschrift', as === 'letter' && recipient.trim().split('\n').length < 2 && 'die Anschrift des Anbieters'].filter(Boolean);
+  const missing = [!name.trim() && 'dein Name', as === 'letter' && !address.trim() && 'deine Anschrift', as === 'letter' && recipient.trim().split('\n').length < 2 && 'die Anschrift des Anbieters'].filter((x) => x !== false);
   const replaced = as === 'letter' ? unprintable([name, address, recipient, letter.subject, body].join('\n')) : [];
   const text = [body.trim(), '', 'Mit freundlichen Grüßen', name.trim(), ...(address.trim() ? ['', address.trim()] : [])].join('\n');
 
@@ -64,7 +64,7 @@ export function LetterEditor({ contract: c, as, letter, fileName }: { contract: 
       </label>
       {own !== null && <button type="button" className="link" onClick={() => setOwn(null)}>Vorgeschlagenen Text wiederherstellen</button>}
       {replaced.length > 0 && <p className="error-text">Das PDF kann diese Zeichen nicht darstellen und ersetzt sie: {replaced.join(' ')}</p>}
-      {missing.length > 0 && <p className="hint">Es {missing.length > 1 ? 'fehlen' : 'fehlt'} noch {missing.join(' und ')}.</p>}
+      {missing.length > 0 && <p className="hint">Es {missing.length > 1 ? 'fehlen' : 'fehlt'} noch {new Intl.ListFormat('de').format(missing)}.</p>}
       <div className="actions">
         {as === 'letter' ? (
           <button

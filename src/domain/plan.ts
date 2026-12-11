@@ -1,6 +1,7 @@
 import { awaitsConfirmation, confirmationDates, deadlineOfCancellation } from './cancellation';
 import { addDays, addMonths, longDate, quarterStart } from './dates';
 import { keyDate, outlook, reminders, status } from './outlook';
+import { openIncrease } from './price';
 import type { Contract, ISODate } from './types';
 
 /** Eine Push-Nachricht, die der Server an `due` verschickt. */
@@ -15,6 +16,8 @@ export interface PlannedNotice {
 
 const HORIZON_MONTHS = 24;
 const MAX_PER_CONTRACT = 40;
+/** Für Sonderkündigungen nach einer Preiserhöhung. */
+const SPECIAL_REMINDER_DAYS = [14, 3, 0];
 export const BACKUP_EVERY_DAYS = 30;
 
 const short = (name: string) => (name.length > 80 ? `${name.slice(0, 79)}…` : name);
@@ -42,6 +45,21 @@ export function noticePlan(contracts: Contract[], today: ISODate, lastBackup: IS
           body: deadline && due <= deadline
             ? `Kündigen kannst du nur noch bis ${longDate(deadline)}. Hak nach oder kündige zur Sicherheit noch einmal.`
             : `Gekündigt am ${longDate(c.cancellation!.sentOn!)}, aber noch nicht bestätigt. Hak beim Anbieter nach.`,
+          url: `#/vertrag/${c.id}`,
+        });
+      }
+    }
+    const increase = openIncrease(c, today);
+    if (increase?.right) {
+      const { deadline } = increase.right;
+      for (const daysBefore of SPECIAL_REMINDER_DAYS) {
+        const due = addDays(deadline, -daysBefore);
+        if (due < today || due > horizon) continue;
+        plan.push({
+          key: `${c.id}/preis/${deadline}/${daysBefore}`,
+          due,
+          title: `Preiserhöhung: ${short(c.name)}`,
+          body: `Nur bis ${longDate(deadline)} kannst du deswegen außerordentlich kündigen.`,
           url: `#/vertrag/${c.id}`,
         });
       }

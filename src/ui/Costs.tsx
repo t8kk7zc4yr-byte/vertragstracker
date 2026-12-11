@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { costSummary, type Group } from '../domain/costs';
-import { euro, euroRound, IMPORTANCE, plural } from './format';
+import { costSummary, recentPriceChanges, type Group } from '../domain/costs';
+import { day, euro, euroRound, IMPORTANCE, percent, plural, priceText } from './format';
 import { useVault } from './vault-context';
 
 export function Costs() {
   const { contracts, today } = useVault();
   const [per, setPer] = useState<'month' | 'year'>('month');
   const s = costSummary(contracts, today);
+  const changes = recentPriceChanges(contracts, today);
   const scale = per === 'month' ? 12 : 1;
   const unit = per === 'month' ? 'im Monat' : 'im Jahr';
 
@@ -28,6 +29,24 @@ export function Costs() {
 
       <Bars title={`Nach Kategorie, ${unit}`} groups={s.byCategory} scale={scale} label={(k) => k} href={(k) => `#/vertraege/${encodeURIComponent(k)}`} />
       <Bars title={`Nach Wichtigkeit, ${unit}`} groups={s.byImportance} scale={scale} label={(k) => (k ? IMPORTANCE[k] : 'Nicht eingestuft')} />
+
+      {changes.length > 0 && (
+        <section className="block">
+          <h2>Preisänderungen</h2>
+          <p className="hint">Aus den letzten zwölf Monaten und angekündigte.</p>
+          <ul className="rows">
+            {changes.map(({ contract, price, before, yearly }) => (
+              <li key={contract.id + price.from}>
+                <a className="row-link" href={`#/vertrag/${contract.id}`}>
+                  <span>{contract.name}<small className="hint">{priceText(price)} statt {priceText(before)}</small></span>
+                  <span className="hint">{percent(yearly, before)} ab {day(price.from)}</span>
+                  <span className="num">{yearly > 0 && '+'}{euro(yearly / scale)}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="block">
         <h2>Steuerlich markiert</h2>

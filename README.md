@@ -43,6 +43,7 @@ Nicht: Vertragsdaten, Texte der Erinnerungen, Passphrase, Wiederherstellungsschl
 - **Frist** ist immer der letzte Tag, an dem die Kündigung *eingegangen* sein muss (§§ 187, 188 BGB).
 - **Gekündigt** ist ein Vertrag erst, wenn du die Kündigung festhältst. Danach fragt die App nach der Bestätigung: online nach 2, per E-Mail nach 7, per Brief nach 10 Tagen, dann wöchentlich (insgesamt dreimal) und noch einmal drei Tage vor Ablauf der Frist. Schreiben entstehen als PDF auf dem Gerät, verschickt wird nichts.
 - **Probezeit:** Bis zum letzten kostenlosen Tag gilt eine eigene Frist (Standard: ein Tag Puffer) mit Erinnerungen 3 Tage und 1 Tag vorher und am letzten Tag. Die bezahlte Laufzeit beginnt am Tag nach der Probezeit.
+- **Preisverlauf:** Angekündigte Preise gelten ab ihrem Tag von selbst. Erhöht der Anbieter einseitig, nennt die App bei Telefon, Strom und Gas, Versicherung und Miete die Frist für eine Sonderkündigung (§ 57 TKG, § 41 EnWG, § 40 VVG, § 561 BGB) und erinnert 14 und 3 Tage vorher und am letzten Tag.
 - **Laufend kündbar** heißt: Kündigungszyklus unter drei Monaten. Statt Fristwarnungen gibt es den Quartals-Check.
 - **„Behalten“** gilt nur für genau eine Frist. Ändert sie sich, warnt die App wieder.
 - **Klauselprüfung** ändert nie die berechnete Frist. § 309 Nr. 9 BGB in der Fassung vor dem 01.03.2022

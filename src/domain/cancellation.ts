@@ -9,6 +9,7 @@ const REPEAT_DAYS = 7;
 /** Frist, die am Tag der Kündigung galt: Bis dahin lässt sich eine verlorene Kündigung noch ersetzen. */
 export function deadlineOfCancellation(c: Contract): ISODate | null {
   if (!c.cancellation?.sentOn) return null;
+  if (c.cancellation.specialDeadline) return c.cancellation.specialDeadline;
   const o = outlook(c, c.cancellation.sentOn);
   return o.kind === 'deadline' ? o.deadline : null;
 }
@@ -58,6 +59,19 @@ export function cancelLetter(c: Contract, endsOn: ISODate | null): Letter {
     body: `Sehr geehrte Damen und Herren,
 
 hiermit kündige ich den oben genannten Vertrag ${when}.
+
+Bitte bestätigen Sie mir den Eingang dieser Kündigung und das Datum, an dem der Vertrag endet, in Textform.`,
+  };
+}
+
+/** Sonderkündigung, weil der Anbieter zum Tag `from` den Preis erhöht. */
+export function specialLetter(c: Contract, from: ISODate, norm: string, endsOn: ISODate): Letter {
+  const when = endsOn < from ? `zum Zeitpunkt, an dem die Erhöhung wirksam wird, also mit Ablauf des ${longDate(endsOn)}` : `zum ${longDate(endsOn)}`;
+  return {
+    subject: subject('Sonderkündigung wegen Preiserhöhung', c),
+    body: `Sehr geehrte Damen und Herren,
+
+Sie haben mir eine Preiserhöhung zum ${longDate(from)} mitgeteilt. Deshalb kündige ich den oben genannten Vertrag außerordentlich nach ${norm} ${when}, hilfsweise ordentlich zum nächstmöglichen Zeitpunkt.
 
 Bitte bestätigen Sie mir den Eingang dieser Kündigung und das Datum, an dem der Vertrag endet, in Textform.`,
   };

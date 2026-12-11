@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Account } from '../crypto/vault';
 import { localToday } from '../domain/dates';
+import { withCurrentPrice } from '../domain/price';
 import type { Contract } from '../domain/types';
 import { Session, type Prefs } from '../storage/session';
 import { Syncer } from '../sync/sync';
@@ -107,11 +108,13 @@ const NAV: { path: string; label: string; icon: IconName }[] = [
 
 function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer | null; lock: (reason: 'idle' | 'user') => void }) {
   const [account, setAccount] = useState<Account>(session.account);
-  const [contracts, setContracts] = useState<Contract[] | null>(null);
+  const [stored, setContracts] = useState<Contract[] | null>(null);
   const [unreadable, setUnreadable] = useState(0);
   const [prefs, setPrefs] = useState<Prefs>({ lastBackup: null });
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const today = useToday();
+  // Angekündigte Preise gelten ab ihrem Tag, ohne dass jemand etwas speichert.
+  const contracts = useMemo(() => stored?.map((c) => withCurrentPrice(c, today)) ?? null, [stored, today]);
   const route = useRoute();
   useAutoLock(useCallback(() => lock('idle'), [lock]));
 

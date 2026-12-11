@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { calendarTodos } from '../domain/calendar';
 import { confirmationDue, deadlineOfCancellation } from '../domain/cancellation';
 import { costSummary, yearlyCents } from '../domain/costs';
+import { openIncrease } from '../domain/price';
 import { backupDue } from '../domain/plan';
 import { addDays, daysBetween, workdayOnOrBefore } from '../domain/dates';
 import { keyDate, outlook, quarterlyCheckDue, recentlyMissed, reminderDays, status, type Outlook } from '../domain/outlook';
@@ -12,6 +13,7 @@ import { CancelDialog } from './CancelDialog';
 import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
 import { day, dayLong, euro, euroRound, inDays, priceText } from './format';
 import { Icon } from './Icon';
+import { IncreaseNotice } from './IncreaseNotice';
 import { useVault } from './vault-context';
 
 const SOON_DAYS = 120;
@@ -41,7 +43,11 @@ export function Home() {
   const incomplete = contracts.filter((c) => status(c, today) === 'active' && outlook(c, today).kind === 'incomplete');
   const costs = costSummary(contracts, today);
   const unconfirmed = contracts.filter((c) => confirmationDue(c, today));
-  const decisions = due.length + missed.length + unconfirmed.length;
+  const increases = contracts.flatMap((c) => {
+    const increase = openIncrease(c, today);
+    return increase ? [{ c, increase }] : [];
+  });
+  const decisions = increases.length + due.length + missed.length + unconfirmed.length;
 
   if (contracts.length === 0) {
     return (
@@ -94,6 +100,8 @@ export function Home() {
           </article>
         );
       })}
+
+      {increases.map(({ c, increase }) => <IncreaseNotice key={c.id} contract={c} increase={increase} heading onCancel={() => setCancelling(c)} />)}
 
       {due.map((d) => (
         <Decision key={d.c.id} c={d.c} date={d.date} kind={d.kind} left={d.left} today={today} onCancel={() => setCancelling(d.c)} onKeep={() => save([{ ...d.c, keptDeadline: d.date }], d.kind === 'ends' ? 'Als gesehen gemerkt' : `${d.c.name} bleibt, nächste Warnung zur folgenden Frist`)} />

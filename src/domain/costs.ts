@@ -1,12 +1,10 @@
+import { addMonths } from './dates';
 import { inTrial, status } from './outlook';
-import type { Contract, Importance, Interval, ISODate } from './types';
-
-const PER_YEAR: Record<Interval, number> = { weekly: 52, monthly: 12, quarterly: 4, halfyearly: 2, yearly: 1, once: 0 };
+import { priceChanges, yearlyOf, type PriceChange } from './price';
+import type { Contract, Importance, ISODate } from './types';
 
 /** Was ein Vertrag dich selbst im Jahr kostet, in Cent. Einmalzahlungen zählen nicht als laufende Kosten. */
-export function yearlyCents(c: Contract): number {
-  return (c.ownShareCents ?? c.amountCents ?? 0) * PER_YEAR[c.interval];
-}
+export const yearlyCents = (c: Contract): number => yearlyOf(c);
 
 /** Zählt in der Übersicht: kostet bereits etwas und ist noch nicht beendet. */
 export const isRunning = (c: Contract, today: ISODate): boolean =>
@@ -58,3 +56,12 @@ export function costSummary(all: Contract[], today: ISODate): CostSummary {
     trialCount: trials.length,
   };
 }
+
+/** Preisänderungen der letzten zwölf Monate und alle angekündigten, neueste zuerst. */
+export const recentPriceChanges = (all: Contract[], today: ISODate): (PriceChange & { contract: Contract })[] =>
+  all
+    .filter((c) => status(c, today) !== 'ended')
+    .flatMap((contract) => priceChanges(contract).map((x) => ({ ...x, contract })))
+    .filter((x) => x.price.from > addMonths(today, -12))
+    .filter((x) => !x.contract.cancellation || x.price.from <= x.contract.cancellation.endsOn)
+    .sort((a, b) => b.price.from.localeCompare(a.price.from));

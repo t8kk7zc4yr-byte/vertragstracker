@@ -161,6 +161,9 @@ textarea { resize: vertical; }
 .findings .problem .icon { color: var(--urgent); }
 .findings .ok .icon { color: var(--ok); }
 
+.block h3 { margin: 6px 0 -4px; font-size: 1rem; }
+dialog .result { padding: 14px 16px; }
+
 /* Kosten */
 .hero { font-size: 1.125rem; color: var(--muted); margin-bottom: -12px; }
 .hero strong { font-size: 3rem; line-height: 1.1; letter-spacing: -0.025em; color: var(--ink); }

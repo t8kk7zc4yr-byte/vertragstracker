@@ -1,5 +1,6 @@
 import { daysBetween } from '../domain/dates';
-import type { CancelVia, Contract, Importance, Interval, ISODate, Notice } from '../domain/types';
+import { yearlyOf } from '../domain/price';
+import type { CancelVia, Contract, Importance, Interval, ISODate, Notice, Price } from '../domain/types';
 
 const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const wholeMoney = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
@@ -35,9 +36,15 @@ export const INTERVALS: Record<Interval, string> = {
   weekly: 'pro Woche', monthly: 'pro Monat', quarterly: 'pro Quartal', halfyearly: 'pro Halbjahr', yearly: 'pro Jahr', once: 'einmalig',
 };
 /** „59,99 € pro Jahr“, dein eigener Anteil; null ohne Betrag. */
-export function priceText(c: Contract): string | null {
+export function priceText(c: Pick<Contract, 'amountCents' | 'ownShareCents' | 'interval'>): string | null {
   const cents = c.ownShareCents ?? c.amountCents;
   return cents === null ? null : `${euro(cents)} ${INTERVALS[c.interval]}`;
+}
+
+/** Veränderung gegenüber dem früheren Preis, zum Beispiel „+8,1 %“. */
+export function percent(yearlyDiff: number, before: Price): string {
+  const old = yearlyOf(before);
+  return old === 0 ? 'neu' : `${yearlyDiff > 0 ? '+' : ''}${((yearlyDiff / old) * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })} %`;
 }
 
 export const VIA: Record<CancelVia, { label: string; by: string }> = {

@@ -1,4 +1,4 @@
-import { addDays, addMonths, latestReceipt, quarterStart } from './dates';
+import { addDays, addMonths, periodEnd, latestReceipt, quarterStart } from './dates';
 import { emptyContract } from './templates';
 import type { Contract, ISODate, Term } from './types';
 
@@ -46,6 +46,10 @@ export function sampleContracts(today: ISODate): Contract[] {
     make({
       name: 'Strom', provider: 'Stadtstrom Muster', category: 'Energie', amountCents: 7400, ownShareCents: 3700,
       start: startFor(140, 12, gymNotice), payment: 'Girokonto', importance: 'necessary', term: thenMonthly(12), customerNo: '4400 1182',
+      prices: [
+        { from: null, amountCents: 7400, ownShareCents: 3700, interval: 'monthly' },
+        { from: addDays(periodEnd(addDays(today, 25), 'month'), 1), amountCents: 8600, ownShareCents: 4300, interval: 'monthly', byProvider: true, announcedOn: addDays(today, -5) },
+      ],
     }),
     make({
       name: 'Handyvertrag', provider: 'Funkhaus Mobil', category: 'Mobilfunk & Internet', amountCents: 1999,
@@ -54,6 +58,10 @@ export function sampleContracts(today: ISODate): Contract[] {
     make({
       name: 'Filmabo', provider: 'Lichtspiel+', category: 'Streaming & Medien', amountCents: 1399, ownShareCents: 700,
       start: addMonths(today, -14), payment: 'Kreditkarte', importance: 'dispensable',
+      prices: [
+        { from: null, amountCents: 1199, ownShareCents: 600, interval: 'monthly' },
+        { from: addMonths(today, -4), amountCents: 1399, ownShareCents: 700, interval: 'monthly', byProvider: true },
+      ],
       term: { kind: 'renewing', firstMonths: 1, firstEnd: null, notice: { n: 1, unit: 'days' }, renewal: { kind: 'months', n: 1 } },
     }),
     make({

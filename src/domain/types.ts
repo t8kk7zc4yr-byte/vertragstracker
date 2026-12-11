@@ -44,6 +44,8 @@ export interface Contract {
   interval: Interval;
   /** Eigener Anteil je Zahlung bei geteilten Kosten; null = alles. */
   ownShareCents: number | null;
+  /** Alle Preise, sobald es mehr als einen gab; sonst leer. */
+  prices?: Price[];
   payment: string;
 
   start: ISODate | null;
@@ -77,6 +79,19 @@ export interface Contract {
   createdOn: ISODate;
 }
 
+export interface Price {
+  /** Gültig ab; null = seit Vertragsbeginn. */
+  from: ISODate | null;
+  amountCents: number;
+  ownShareCents: number | null;
+  interval: Interval;
+  /** Vom Anbieter einseitig geändert, nicht selbst gewählt. */
+  byProvider?: boolean;
+  announcedOn?: ISODate | null;
+  /** Trotz Erhöhung behalten. */
+  kept?: boolean;
+}
+
 export interface Trial {
   /** Letzter kostenloser Tag. */
   end: ISODate;
@@ -88,6 +103,8 @@ export interface Cancellation {
   sentOn: ISODate | null;
   endsOn: ISODate;
   via?: CancelVia;
+  /** Sonderkündigung nach Preiserhöhung: letzter Tag dafür. */
+  specialDeadline?: ISODate | null;
   /** Zuletzt beim Anbieter nachgehakt. */
   askedOn?: ISODate | null;
   /** Anbieter hat das Vertragsende bestätigt. */

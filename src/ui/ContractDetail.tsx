@@ -3,6 +3,7 @@ import { calendarState, wantedCopy } from '../domain/calendar';
 import { awaitsConfirmation, confirmationDates } from '../domain/cancellation';
 import { yearlyCents } from '../domain/costs';
 import { addDays, workdayOnOrBefore } from '../domain/dates';
+import { openIncrease, priceAt, priceChanges, priceList, removePrice } from '../domain/price';
 import { checkClauses, claudePrompt } from '../domain/law';
 import { keyDate, outlook, reminders, status } from '../domain/outlook';
 import type { Contract } from '../domain/types';
@@ -10,13 +11,15 @@ import { CalendarDialog } from './CalendarDialog';
 import { CancelDialog } from './CancelDialog';
 import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
 import { Dialog } from './Dialog';
-import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, priceText, termText, VIA } from './format';
+import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, percent, priceText, termText, VIA } from './format';
 import { Icon } from './Icon';
+import { IncreaseNotice } from './IncreaseNotice';
+import { PriceDialog } from './PriceDialog';
 import { useVault } from './vault-context';
 
 export function ContractDetail({ contract: c }: { contract: Contract }) {
   const { today, save, remove, notify } = useVault();
-  const [dialog, setDialog] = useState<'cancel' | 'confirmed' | 'followUp' | 'calendar' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'cancel' | 'confirmed' | 'followUp' | 'calendar' | 'price' | 'delete' | null>(null);
   const state = status(c, today);
   const o = outlook(c, today);
   const key = keyDate(c, today);
@@ -26,6 +29,10 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
   const calendar = calendarState(c, today);
   const unconfirmed = awaitsConfirmation(c, today);
   const nextAsk = confirmationDates(c).find((d) => d > today);
+  const increase = openIncrease(c, today);
+  const prices = priceList(c);
+  const currentPrice = priceAt(prices, today);
+  const changes = priceChanges(c);
   const close = () => setDialog(null);
 
   return (
@@ -111,6 +118,8 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
         </div>
       </section>
 
+      {increase && <IncreaseNotice contract={c} increase={increase} heading={false} onCancel={() => setDialog('cancel')} />}
+
       <section className="block">
         <h2>Kosten</h2>
         <Facts
@@ -123,6 +132,31 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
             ['Wichtigkeit', c.importance && IMPORTANCE[c.importance]],
           ]}
         />
+        {changes.length > 0 && (
+          <>
+            <h3>Preisverlauf{c.ownShareCents !== null && ', dein Anteil'}</h3>
+            <ul className="rows">
+              {changes.toReversed().map(({ price, before, yearly }) => (
+                <li key={price.from} className="check-row">
+                  <div>
+                    <span><strong>{priceText(price)}</strong> {percent(yearly, before)}</span>
+                    <span className="hint">
+                      {price.from > today ? 'Angekündigt ab' : 'Ab'} {day(price.from)}{price === currentPrice && ', gilt heute'}{price.byProvider && ', vom Anbieter erhöht'}
+                    </span>
+                  </div>
+                  <button type="button" className="link" aria-label={`Preis ab ${day(price.from)} entfernen`} onClick={() => save([removePrice(c, price.from, today)], 'Preis entfernt')}>Entfernen</button>
+                </li>
+              ))}
+              <li className="check-row">
+                <div>
+                  <span><strong>{priceText(prices[0])}</strong></span>
+                  <span className="hint">Seit Beginn{prices[0] === currentPrice && ', gilt heute'}</span>
+                </div>
+              </li>
+            </ul>
+          </>
+        )}
+        {state !== 'ended' && c.amountCents !== null && <button type="button" className="button" onClick={() => setDialog('price')}>Neuer Preis</button>}
       </section>
 
       <section className="block">
@@ -186,6 +220,7 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
       {dialog === 'cancel' && <CancelDialog contract={c} onClose={close} />}
       {dialog === 'confirmed' && <ConfirmedDialog contract={c} onClose={close} />}
       {dialog === 'followUp' && <FollowUpDialog contract={c} onClose={close} />}
+      {dialog === 'price' && <PriceDialog contract={c} onClose={close} />}
       {dialog === 'calendar' && <CalendarDialog contracts={[c]} onClose={close} />}
       {dialog === 'delete' && (
         <Dialog title={`${c.name} löschen?`} onClose={close}>

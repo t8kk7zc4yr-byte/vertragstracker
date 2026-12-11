@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { yearlyCents } from '../domain/costs';
+import { awaitsConfirmation } from '../domain/cancellation';
 import { keyDate, outlook, status, type Status } from '../domain/outlook';
 import type { Contract, ISODate } from '../domain/types';
 import { day, euro, inDays } from './format';
@@ -14,7 +15,7 @@ const FILTERS: { key: Status; label: string; none: string }[] = [
 
 /** Kurz gesagt, was mit dem Vertrag als Nächstes passiert. */
 export function statusText(c: Contract, today: ISODate): string {
-  if (c.cancellation) return c.cancellation.endsOn < today ? `Beendet am ${day(c.cancellation.endsOn)}` : `Gekündigt, endet am ${day(c.cancellation.endsOn)}`;
+  if (c.cancellation) return c.cancellation.endsOn < today ? `Beendet am ${day(c.cancellation.endsOn)}` : `${awaitsConfirmation(c, today) ? 'Unbestätigt' : 'Gekündigt'}, endet am ${day(c.cancellation.endsOn)}`;
   const o = outlook(c, today);
   if (o.kind === 'incomplete') return 'Angaben fehlen';
   if (o.kind === 'ends') return o.end < today ? `Beendet am ${day(o.end)}` : `Endet ${inDays(today, o.end)}`;

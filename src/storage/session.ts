@@ -5,6 +5,9 @@ import { listRecords, writeLocal } from './db';
 /** Angaben zum Konto, die auf allen Geräten gelten. */
 export interface Prefs {
   lastBackup: ISODate | null;
+  /** Absender für Kündigungsschreiben. */
+  senderName?: string;
+  senderAddress?: string;
 }
 const PREFS_ID = 'prefs';
 

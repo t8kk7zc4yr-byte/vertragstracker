@@ -226,6 +226,7 @@ export function ContractForm({ contract }: { contract?: Contract }) {
           <Field label="Vertragsnummer"><input {...text('contractNo')} autoComplete="off" /></Field>
           <Field label="Zahlungsweg"><input {...text('payment')} placeholder="Girokonto, Kreditkarte" autoComplete="off" /></Field>
           <Field label="Kündigungsweg"><input {...text('cancelVia')} placeholder="Webseite, E-Mail, Brief" autoComplete="off" /></Field>
+          <Field label="E-Mail des Anbieters"><input type="email" {...text('providerEmail')} autoComplete="off" autoCapitalize="none" /></Field>
           <Field label="Wichtigkeit">
             <select {...text('importance')}>
               <option value="">Nicht eingestuft</option>
@@ -240,6 +241,7 @@ export function ContractForm({ contract }: { contract?: Contract }) {
           </select>
         </Field>
         <Check label="Für die Steuer relevant" checked={d.taxRelevant} onChange={(v) => set('taxRelevant', v)} />
+        <Field label="Anschrift des Anbieters"><textarea rows={3} {...text('providerAddress')} placeholder={'Firma\nStraße und Hausnummer\nPLZ und Ort'} /></Field>
         <Field label="Notizen"><textarea rows={3} {...text('notes')} /></Field>
       </details>
 

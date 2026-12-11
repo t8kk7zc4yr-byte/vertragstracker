@@ -313,7 +313,7 @@ describe('Push', () => {
     const outer = JSON.parse(await receive(pushed[0].body, keys, auth));
     expect(JSON.stringify(outer)).not.toMatch(/Kündigungsfrist|Vertrag/);
     const inner = (await openNotice(mac.session.keys.notice, outer.a, outer.t, outer)) as { title: string };
-    expect(inner.title).toMatch(/^(Kündigungsfrist|Vertragsende|Quartals-Check|Sicherung)/);
+    expect(inner.title).toMatch(/^(Bestätigung fehlt|Kündigungsfrist|Vertragsende|Quartals-Check|Sicherung)/);
     expect(pushed[0].headers.get('content-encoding')).toBe('aes128gcm');
 
     pushStatus = 410;

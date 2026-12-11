@@ -7,6 +7,8 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   useEffect(() => {
     const el = ref.current!;
     if (!el.open) el.showModal();
+    // Der Fokusrahmen soll die gewählte Option treffen, nicht die erste.
+    if (document.activeElement?.matches('.segments button')) el.querySelector<HTMLElement>('.segments [aria-pressed="true"]')?.focus();
     return () => el.close();
   }, []);
   return (

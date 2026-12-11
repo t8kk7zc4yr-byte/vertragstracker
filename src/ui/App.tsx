@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Account } from '../crypto/vault';
 import { localToday } from '../domain/dates';
-import type { Contract, ISODate } from '../domain/types';
-import { Session } from '../storage/session';
+import type { Contract } from '../domain/types';
+import { Session, type Prefs } from '../storage/session';
 import { Syncer } from '../sync/sync';
 import { usePushRefresh, useSync } from '../sync/use-sync';
 import { ContractDetail } from './ContractDetail';
@@ -109,7 +109,7 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
   const [account, setAccount] = useState<Account>(session.account);
   const [contracts, setContracts] = useState<Contract[] | null>(null);
   const [unreadable, setUnreadable] = useState(0);
-  const [lastBackup, setLastBackup] = useState<ISODate | null>(null);
+  const [prefs, setPrefs] = useState<Prefs>({ lastBackup: null });
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const today = useToday();
   const route = useRoute();
@@ -119,7 +119,7 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
     const r = await session.load();
     setContracts(r.contracts);
     setUnreadable(r.unreadable);
-    setLastBackup(r.prefs.lastBackup);
+    setPrefs(r.prefs);
     return r.contracts;
   }, [session]);
 
@@ -183,12 +183,12 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
       setContracts((old) => (old ?? []).filter((c) => c.id !== id));
     }, message);
 
-  const markBackup = async (day: ISODate) => {
-    await guarded(async () => {
-      await session.savePrefs({ lastBackup: day });
-      setLastBackup(day);
-    }, 'Sicherung erstellt');
-  };
+  const savePrefs = (changed: Partial<Prefs>, message?: string) =>
+    guarded(async () => {
+      const next = { ...prefs, ...changed };
+      await session.savePrefs(next);
+      setPrefs(next);
+    }, message);
 
   if (!contracts) return <main className="loading" aria-busy="true">{toast ? toast.text : 'Verträge werden entschlüsselt …'}</main>;
 
@@ -197,7 +197,7 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
   const section = ['vertrag', 'neu', 'bearbeiten'].includes(page) ? 'vertraege' : page;
 
   return (
-    <VaultContext value={{ contracts, today, session, remote: syncer?.remote ?? null, sync: status, syncNow, lastBackup, setLastBackup: markBackup, account, setAccount, save, remove, notify, lock: () => lock('user') }}>
+    <VaultContext value={{ contracts, today, session, remote: syncer?.remote ?? null, sync: status, syncNow, prefs, savePrefs, account, setAccount, save, remove, notify, lock: () => lock('user') }}>
       <div className="app">
         <nav className="nav" aria-label="Bereiche">
           <p className="brand">Vertragstracker</p>

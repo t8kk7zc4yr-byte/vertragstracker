@@ -20,7 +20,7 @@ describe('Erinnerungsplan', () => {
     const plan = noticePlan([open, { ...open, id: 'c2' }], today, null);
     expect(plan[0]).toMatchObject({ due: '2027-01-01', title: 'Quartals-Check' });
     expect(plan).toHaveLength(8);
-    expect(noticePlan([{ ...open, cancellation: { sentOn: today, endsOn: '2027-01-31' } }], today, null)).toEqual([]);
+    expect(noticePlan([{ ...open, cancellation: { sentOn: today, endsOn: '2027-01-31', confirmedOn: today } }], today, null)).toEqual([]);
   });
 
   it('erinnert einen Monat nach der letzten Sicherung', () => {

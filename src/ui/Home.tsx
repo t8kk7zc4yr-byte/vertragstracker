@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { calendarTodos } from '../domain/calendar';
+import { confirmationDue, deadlineOfCancellation } from '../domain/cancellation';
 import { costSummary, yearlyCents } from '../domain/costs';
 import { backupDue } from '../domain/plan';
 import { daysBetween, workdayOnOrBefore } from '../domain/dates';
@@ -8,6 +9,7 @@ import type { Contract, ISODate } from '../domain/types';
 import { useBackup } from './BackupDialogs';
 import { CalendarDialog } from './CalendarDialog';
 import { CancelDialog } from './CancelDialog';
+import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
 import { day, dayLong, euro, euroRound, inDays } from './format';
 import { Icon } from './Icon';
 import { useVault } from './vault-context';
@@ -15,9 +17,10 @@ import { useVault } from './vault-context';
 const SOON_DAYS = 120;
 
 export function Home() {
-  const { contracts, today, save, lastBackup, remote, sync } = useVault();
+  const { contracts, today, save, prefs: { lastBackup }, remote, sync } = useVault();
   const backUp = useBackup();
   const [cancelling, setCancelling] = useState<Contract | null>(null);
+  const [asking, setAsking] = useState<{ c: Contract; what: 'confirmed' | 'followUp' } | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
   const dated = contracts
@@ -37,7 +40,8 @@ export function Home() {
   const calendar = calendarTodos(contracts, today);
   const incomplete = contracts.filter((c) => status(c, today) === 'active' && outlook(c, today).kind === 'incomplete');
   const costs = costSummary(contracts, today);
-  const decisions = due.length + missed.length;
+  const unconfirmed = contracts.filter((c) => confirmationDue(c, today));
+  const decisions = due.length + missed.length + unconfirmed.length;
 
   if (contracts.length === 0) {
     return (
@@ -71,6 +75,25 @@ export function Home() {
           </div>
         </article>
       ))}
+
+      {unconfirmed.map((c) => {
+        const deadline = deadlineOfCancellation(c);
+        const open = deadline !== null && deadline >= today;
+        return (
+          <article key={c.id} className={open && daysBetween(today, deadline) <= 3 ? 'decision urgent' : 'decision'}>
+            <h2><a href={`#/vertrag/${c.id}`}>{c.name}</a></h2>
+            <p>
+              <strong>Kündigung noch nicht bestätigt.</strong> Verschickt am {day(c.cancellation!.sentOn!)}
+              {c.cancellation!.askedOn && `, nachgehakt am ${day(c.cancellation!.askedOn)}`}.
+              {open && ` Kündigen kannst du noch bis ${dayLong(deadline)}, falls sie nicht angekommen ist.`}
+            </p>
+            <div className="actions">
+              <button type="button" className="button primary" onClick={() => setAsking({ c, what: 'confirmed' })}>Bestätigung eintragen</button>
+              <button type="button" className="button" onClick={() => setAsking({ c, what: 'followUp' })}>Nachhaken</button>
+            </div>
+          </article>
+        );
+      })}
 
       {due.map((d) => (
         <Decision key={d.c.id} c={d.c} date={d.date} kind={d.kind} left={d.left} today={today} onCancel={() => setCancelling(d.c)} onKeep={() => save([{ ...d.c, keptDeadline: d.date }], d.kind === 'ends' ? 'Als gesehen gemerkt' : `${d.c.name} bleibt, nächste Warnung zur folgenden Frist`)} />
@@ -168,6 +191,8 @@ export function Home() {
       </a>
 
       {cancelling && <CancelDialog contract={cancelling} onClose={() => setCancelling(null)} />}
+      {asking?.what === 'confirmed' && <ConfirmedDialog contract={asking.c} onClose={() => setAsking(null)} />}
+      {asking?.what === 'followUp' && <FollowUpDialog contract={asking.c} onClose={() => setAsking(null)} />}
       {calendarOpen && <CalendarDialog contracts={calendar} onClose={() => setCalendarOpen(false)} />}
     </>
   );

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { calendarState, wantedCopy } from '../domain/calendar';
+import { awaitsConfirmation, confirmationDates } from '../domain/cancellation';
 import { yearlyCents } from '../domain/costs';
 import { workdayOnOrBefore } from '../domain/dates';
 import { checkClauses, claudePrompt } from '../domain/law';
@@ -7,14 +8,15 @@ import { keyDate, outlook, reminders, status } from '../domain/outlook';
 import type { Contract } from '../domain/types';
 import { CalendarDialog } from './CalendarDialog';
 import { CancelDialog } from './CancelDialog';
+import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
 import { Dialog } from './Dialog';
-import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, termText } from './format';
+import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, termText, VIA } from './format';
 import { Icon } from './Icon';
 import { useVault } from './vault-context';
 
 export function ContractDetail({ contract: c }: { contract: Contract }) {
   const { today, save, remove, notify } = useVault();
-  const [dialog, setDialog] = useState<'cancel' | 'calendar' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'cancel' | 'confirmed' | 'followUp' | 'calendar' | 'delete' | null>(null);
   const state = status(c, today);
   const o = outlook(c, today);
   const key = keyDate(c, today);
@@ -22,6 +24,8 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
   const upcoming = reminders(c, today);
   const findings = checkClauses(c);
   const calendar = calendarState(c, today);
+  const unconfirmed = awaitsConfirmation(c, today);
+  const nextAsk = confirmationDates(c).find((d) => d > today);
   const close = () => setDialog(null);
 
   return (
@@ -49,6 +53,14 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
 
       <section className="summary">
         {state === 'cancelled' && <p className="lead">Gekündigt. Der Vertrag endet am <strong>{dayLong(c.cancellation!.endsOn)}</strong>.</p>}
+        {unconfirmed && (
+          <p>
+            <strong>Der Anbieter hat noch nicht bestätigt.</strong>{' '}
+            {c.cancellation!.askedOn && `Nachgehakt am ${day(c.cancellation!.askedOn)}. `}
+            {nextAsk && `Nächste Erinnerung am ${day(nextAsk)}.`}
+          </p>
+        )}
+        {state === 'cancelled' && c.cancellation!.confirmedOn && <p className="hint">Bestätigung eingetragen am {day(c.cancellation!.confirmedOn)}</p>}
         {state === 'ended' && <p className="lead">Beendet und im Archiv.</p>}
         {state === 'active' && o.kind === 'incomplete' && (
           <p className="lead">Keine Erinnerung möglich: {o.missing.join(' und ')} {o.missing.length > 1 ? 'fehlen' : 'fehlt'}.</p>
@@ -83,6 +95,8 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
             <button type="button" className="button" onClick={() => save([{ ...c, keptDeadline: key.date }], 'Wird behalten, nächste Warnung zur folgenden Frist')}>Behalten</button>
           )}
           {kept && <button type="button" className="button" onClick={() => save([{ ...c, keptDeadline: null }], 'Warnungen sind wieder an')}>Doch wieder warnen</button>}
+          {unconfirmed && <button type="button" className="button primary" onClick={() => setDialog('confirmed')}>Bestätigung eintragen</button>}
+          {unconfirmed && <button type="button" className="button" onClick={() => setDialog('followUp')}>Nachhaken</button>}
           {c.cancellation && state === 'cancelled' && <button type="button" className="button" onClick={() => setDialog('cancel')}>Kündigung ändern</button>}
           {c.cancellation && <button type="button" className="button" onClick={() => save([{ ...c, cancellation: null }], 'Vertrag läuft wieder')}>Kündigung zurücknehmen</button>}
           {calendar === 'none' && wantedCopy(c, today) && <button type="button" className="button" onClick={() => setDialog('calendar')}>In den Kalender</button>}
@@ -114,7 +128,8 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
             ['Kündigungsweg', c.cancelVia],
             ['Kundennummer', c.customerNo],
             ['Vertragsnummer', c.contractNo],
-            ['Gekündigt am', c.cancellation?.sentOn && day(c.cancellation.sentOn)],
+            ['Gekündigt am', c.cancellation?.sentOn && `${day(c.cancellation.sentOn)}${c.cancellation.via ? ` ${VIA[c.cancellation.via].by}` : ''}`],
+            ['Anbieter', [c.providerAddress, c.providerEmail].filter(Boolean).join('\n')],
             ['Notizen', c.notes],
           ]}
         />
@@ -160,6 +175,8 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
       <button type="button" className="link danger" onClick={() => setDialog('delete')}>Vertrag endgültig löschen</button>
 
       {dialog === 'cancel' && <CancelDialog contract={c} onClose={close} />}
+      {dialog === 'confirmed' && <ConfirmedDialog contract={c} onClose={close} />}
+      {dialog === 'followUp' && <FollowUpDialog contract={c} onClose={close} />}
       {dialog === 'calendar' && <CalendarDialog contracts={[c]} onClose={close} />}
       {dialog === 'delete' && (
         <Dialog title={`${c.name} löschen?`} onClose={close}>

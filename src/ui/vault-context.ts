@@ -1,7 +1,7 @@
 import { createContext, use } from 'react';
 import type { Account } from '../crypto/vault';
 import type { Contract, ISODate } from '../domain/types';
-import type { Session } from '../storage/session';
+import type { Prefs, Session } from '../storage/session';
 import type { Remote } from '../sync/remote';
 import type { SyncStatus } from '../sync/use-sync';
 
@@ -13,8 +13,8 @@ export interface Vault {
   remote: Remote | null;
   sync: SyncStatus;
   syncNow: () => Promise<void>;
-  lastBackup: ISODate | null;
-  setLastBackup: (day: ISODate) => Promise<void>;
+  prefs: Prefs;
+  savePrefs: (changed: Partial<Prefs>, message?: string) => Promise<boolean>;
   account: Account;
   setAccount: (a: Account) => void;
   /** Speichert verschlüsselt; true, wenn es geklappt hat. */

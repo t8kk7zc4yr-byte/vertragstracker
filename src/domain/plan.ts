@@ -1,4 +1,5 @@
-import { addDays, addMonths, quarterStart } from './dates';
+import { awaitsConfirmation, confirmationDates, deadlineOfCancellation } from './cancellation';
+import { addDays, addMonths, longDate, quarterStart } from './dates';
 import { keyDate, outlook, reminders, status } from './outlook';
 import type { Contract, ISODate } from './types';
 
@@ -16,7 +17,6 @@ const HORIZON_MONTHS = 24;
 const MAX_PER_CONTRACT = 40;
 export const BACKUP_EVERY_DAYS = 30;
 
-const long = (d: ISODate) => new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`));
 const short = (name: string) => (name.length > 80 ? `${name.slice(0, 79)}…` : name);
 
 /**
@@ -28,6 +28,21 @@ export function noticePlan(contracts: Contract[], today: ISODate, lastBackup: IS
   const plan: PlannedNotice[] = [];
 
   for (const c of contracts) {
+    if (awaitsConfirmation(c, today)) {
+      const deadline = deadlineOfCancellation(c);
+      for (const due of confirmationDates(c)) {
+        if (due < today || due > horizon) continue;
+        plan.push({
+          key: `${c.id}/bestaetigung/${due}`,
+          due,
+          title: `Bestätigung fehlt: ${short(c.name)}`,
+          body: deadline && due <= deadline
+            ? `Kündigen kannst du nur noch bis ${longDate(deadline)}. Hak nach oder kündige zur Sicherheit noch einmal.`
+            : `Gekündigt am ${longDate(c.cancellation!.sentOn!)}, aber noch nicht bestätigt. Hak beim Anbieter nach.`,
+          url: `#/vertrag/${c.id}`,
+        });
+      }
+    }
     for (let at = today, count = 0; at <= horizon && count < MAX_PER_CONTRACT; count++) {
       const key = keyDate(c, at);
       if (!key) break;
@@ -37,7 +52,7 @@ export function noticePlan(contracts: Contract[], today: ISODate, lastBackup: IS
           key: `${c.id}/${key.date}/${r.daysBefore}`,
           due: r.date,
           title: `${key.kind === 'deadline' ? 'Kündigungsfrist' : 'Vertragsende'}: ${short(c.name)}`,
-          body: key.kind === 'deadline' ? `Die Kündigung muss bis ${long(key.date)} eingegangen sein.` : `Der Vertrag endet am ${long(key.date)} von selbst.`,
+          body: key.kind === 'deadline' ? `Die Kündigung muss bis ${longDate(key.date)} eingegangen sein.` : `Der Vertrag endet am ${longDate(key.date)} von selbst.`,
           url: `#/vertrag/${c.id}`,
         });
       }

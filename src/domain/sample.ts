@@ -25,13 +25,13 @@ export function sampleContracts(today: ISODate): Contract[] {
     make({
       name: 'Fitnessstudio', provider: 'Kraftwerk Nord', category: 'Fitness & Freizeit', amountCents: 3490,
       start: startFor(12, 12, gymNotice), term: thenMonthly(12), payment: 'Girokonto', importance: 'useful',
-      customerNo: 'M-20418', cancelVia: 'Kündigungsbutton auf der Webseite',
+      customerNo: 'M-20418', providerEmail: 'service@kraftwerk-nord.example', providerAddress: 'Hafenstraße 12\n20457 Hamburg', cancelVia: 'Kündigungsbutton auf der Webseite',
     }),
     make({
       name: 'Hausratversicherung', provider: 'Musterschutz AG', category: 'Versicherung', amountCents: 9480, interval: 'yearly',
       start: startFor(27, 12, insuranceNotice), lawKind: 'insurance', payment: 'Girokonto', importance: 'useful', taxRelevant: false,
       term: { kind: 'renewing', firstMonths: 12, firstEnd: null, notice: insuranceNotice, renewal: { kind: 'months', n: 12 } },
-      contractNo: 'HR-771-204', cancelVia: 'Per Brief oder E-Mail',
+      contractNo: 'HR-771-204', providerAddress: 'Ringallee 5\n50667 Köln', cancelVia: 'Per Brief oder E-Mail',
     }),
     make({
       name: 'Zeitschrift „Werkraum“', provider: 'Blattwerk Verlag', category: 'Streaming & Medien', amountCents: 2700, interval: 'quarterly',
@@ -65,11 +65,11 @@ export function sampleContracts(today: ISODate): Contract[] {
     make({
       name: 'Musikabo', provider: 'Klangraum', category: 'Streaming & Medien', amountCents: 1099, start: addMonths(today, -20), payment: 'Kreditkarte',
       term: { kind: 'open', notice: { n: 1, unit: 'months' }, endsAt: 'any' }, importance: 'dispensable',
-      cancellation: { sentOn: addDays(today, -6), endsOn: addDays(today, 24) },
+      cancellation: { sentOn: addDays(today, -8), endsOn: addDays(today, 24), via: 'email' },
     }),
     make({
       name: 'Altes Internet', provider: 'Leitung 24', category: 'Mobilfunk & Internet', amountCents: 3495, start: addMonths(today, -40), lawKind: 'telecom',
-      term: thenMonthly(24), cancellation: { sentOn: addDays(today, -80), endsOn: addDays(today, -45) },
+      term: thenMonthly(24), cancellation: { sentOn: addDays(today, -80), endsOn: addDays(today, -45), via: 'online', confirmedOn: addDays(today, -80) },
     }),
   ];
 }

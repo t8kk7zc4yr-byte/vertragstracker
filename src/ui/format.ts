@@ -1,5 +1,5 @@
 import { daysBetween } from '../domain/dates';
-import type { Contract, Importance, Interval, ISODate, Notice } from '../domain/types';
+import type { CancelVia, Contract, Importance, Interval, ISODate, Notice } from '../domain/types';
 
 const money = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
 const wholeMoney = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
@@ -33,6 +33,9 @@ export const euroInput = (cents: number | null) => (cents === null ? '' : (cents
 
 export const INTERVALS: Record<Interval, string> = {
   weekly: 'pro Woche', monthly: 'pro Monat', quarterly: 'pro Quartal', halfyearly: 'pro Halbjahr', yearly: 'pro Jahr', once: 'einmalig',
+};
+export const VIA: Record<CancelVia, { label: string; by: string }> = {
+  online: { label: 'Online', by: 'online' }, email: { label: 'E-Mail', by: 'per E-Mail' }, letter: { label: 'Brief', by: 'per Brief' },
 };
 export const IMPORTANCE: Record<Importance, string> = { necessary: 'Notwendig', useful: 'Nützlich', dispensable: 'Verzichtbar' };
 

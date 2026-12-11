@@ -26,7 +26,7 @@ const syncText = ({ state, at }: SyncStatus): string => {
 };
 
 export function Settings() {
-  const { account, contracts, today, save, lock, remote, sync, syncNow, lastBackup } = useVault();
+  const { account, contracts, today, save, lock, remote, sync, syncNow, prefs: { lastBackup } } = useVault();
   const backUp = useBackup();
   const [dialog, setDialog] = useState<'passphrase' | 'recovery' | 'calendar' | 'restore' | 'delete' | null>(null);
   const close = () => setDialog(null);

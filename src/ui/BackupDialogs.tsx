@@ -2,34 +2,15 @@ import { useState } from 'react';
 import { WrongSecretError } from '../crypto/vault';
 import type { Contract } from '../domain/types';
 import { BackupFormatError, createBackup, openBackup, parseBackup } from '../storage/backup';
+import { deliver } from './deliver';
 import { Dialog } from './Dialog';
 import { useVault } from './vault-context';
 
-/** Auf Touch-Geräten über das Teilen-Menü („In Dateien sichern“), sonst als Download. false = abgebrochen. */
-async function deliver(name: string, text: string): Promise<boolean> {
-  const file = new File([text], name, { type: 'application/json' });
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-      return true;
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return false;
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  return true;
-}
-
 export function useBackup() {
-  const { account, today, setLastBackup, notify } = useVault();
+  const { account, today, savePrefs, notify } = useVault();
   return async () => {
     const { name, text } = await createBackup(account, today);
-    if (await deliver(name, text)) await setLastBackup(today);
+    if (await deliver(name, text, 'application/json')) await savePrefs({ lastBackup: today }, 'Sicherung erstellt');
     else notify('Keine Sicherung erstellt');
   };
 }

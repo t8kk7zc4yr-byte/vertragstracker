@@ -124,6 +124,39 @@ export function checkClauses(c: Contract): Finding[] {
   return out;
 }
 
+/** Ab diesem Tag darf ein vorformulierter Vertrag keine strengere Form als Textform verlangen (Art. 229 § 37 EGBGB). */
+const TEXT_FORM_FROM: ISODate = '2016-10-01';
+
+/** Welche Form die Kündigung braucht. `paper`: nur mit Unterschrift auf Papier wirksam. */
+export function cancelForm(c: Contract): { paper: boolean; text: string; norm: string; url: string } {
+  if (c.lawKind === 'rent') {
+    return {
+      paper: true,
+      text: 'Eine Wohnung kündigst du nur mit Unterschrift auf Papier wirksam. E-Mail, Fax oder Scan genügen nicht. Stehen mehrere im Mietvertrag, müssen alle unterschreiben.',
+      norm: '§ 568 Abs. 1, § 126 BGB',
+      url: 'https://www.gesetze-im-internet.de/bgb/__568.html',
+    };
+  }
+  if (c.lawKind === 'none') {
+    return {
+      paper: false,
+      text: 'Welche Form nötig ist, hängt vom Vertrag ab. Ein unterschriebener Brief ist der sichere Weg, bei Arbeitsverträgen ist er Pflicht.',
+      norm: '§ 623 BGB',
+      url: 'https://www.gesetze-im-internet.de/bgb/__623.html',
+    };
+  }
+  const signed = c.signedOn ?? c.start;
+  return {
+    paper: false,
+    text:
+      signed && signed < TEXT_FORM_FROM
+        ? 'Dein Vertrag ist von vor Oktober 2016 und darf eine Unterschrift verlangen. Schau nach oder schick einen unterschriebenen Brief.'
+        : `${signed ? 'Bei' : 'Ist der Vertrag von Oktober 2016 oder später, genügt bei'} vorformulierten Verbraucherverträgen${signed ? ' genügt' : ''} eine E-Mail, auch wenn der Vertrag einen Brief verlangt.`,
+    norm: '§ 309 Nr. 13 BGB',
+    url: URLS.agb,
+  };
+}
+
 const noticeText = (n: Notice | null) =>
   n ? `${n.n} ${{ days: 'Tag(e)', weeks: 'Woche(n)', months: 'Monat(e)' }[n.unit]}` : 'unbekannt';
 

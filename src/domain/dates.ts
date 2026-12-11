@@ -15,6 +15,10 @@ export function localToday(now = new Date()): ISODate {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
+const longFormat = new Intl.DateTimeFormat('de-DE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** Zum Beispiel „3. Februar 2027“. */
+export const longDate = (d: ISODate): string => longFormat.format(new Date(toUTC(d)));
+
 export const addDays = (d: ISODate, n: number): ISODate => fromUTC(toUTC(d) + n * DAY);
 export const daysBetween = (from: ISODate, to: ISODate): number => Math.round((toUTC(to) - toUTC(from)) / DAY);
 export const maxDate = (a: ISODate, b: ISODate): ISODate => (a > b ? a : b);

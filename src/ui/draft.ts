@@ -13,7 +13,7 @@ export interface Draft {
   renewalKind: 'open' | 'months'; renewalMonths: string; laterNoticeN: string; laterNoticeUnit: Unit;
   endsAt: 'any' | 'month' | 'quarter' | 'year';
   endDate: string;
-  customerNo: string; contractNo: string; cancelVia: string; notes: string;
+  customerNo: string; contractNo: string; cancelVia: string; notes: string; providerAddress: string; providerEmail: string;
   taxRelevant: boolean; importance: Importance | ''; lawKind: LawKind;
   ownReminders: boolean; reminderDays: string; quarterlyCheck: boolean;
 }
@@ -36,7 +36,7 @@ export function toDraft(c: Contract): Draft {
     laterNoticeN: renewal?.kind === 'open' ? String(renewal.notice.n) : '1', laterNoticeUnit: renewal?.kind === 'open' ? renewal.notice.unit : 'months',
     endsAt: t.kind === 'open' ? t.endsAt : 'month',
     endDate: t.kind === 'fixed' ? (t.endDate ?? '') : '',
-    customerNo: c.customerNo, contractNo: c.contractNo, cancelVia: c.cancelVia, notes: c.notes,
+    customerNo: c.customerNo, contractNo: c.contractNo, cancelVia: c.cancelVia, notes: c.notes, providerAddress: c.providerAddress ?? '', providerEmail: c.providerEmail ?? '',
     taxRelevant: c.taxRelevant, importance: c.importance ?? '', lawKind: c.lawKind,
     ownReminders: c.reminderDays !== null, reminderDays: (c.reminderDays ?? DEFAULT_REMINDER_DAYS).join(', '), quarterlyCheck: c.quarterlyCheck,
   };
@@ -111,6 +111,7 @@ export function fromDraft(d: Draft, base: Contract): { contract: Contract; error
       amountCents, interval: d.interval, ownShareCents, payment: d.payment.trim(),
       start: date(d.start), signedOn: date(d.signedOn), term,
       customerNo: d.customerNo.trim(), contractNo: d.contractNo.trim(), cancelVia: d.cancelVia.trim(), notes: d.notes.trim(),
+      providerAddress: d.providerAddress.trim(), providerEmail: d.providerEmail.trim(),
       taxRelevant: d.taxRelevant, importance: d.importance || null, lawKind: d.lawKind,
       reminderDays, quarterlyCheck: d.quarterlyCheck,
     },

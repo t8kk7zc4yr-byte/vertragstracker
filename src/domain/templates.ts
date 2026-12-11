@@ -37,7 +37,7 @@ export const TEMPLATES: Template[] = [
 export function emptyContract(today: ISODate): Contract {
   return {
     id: crypto.randomUUID(),
-    name: '', provider: '', category: 'Sonstiges',
+    name: '', provider: '', providerAddress: '', providerEmail: '', category: 'Sonstiges',
     amountCents: null, interval: 'monthly', ownShareCents: null, payment: '',
     start: null, signedOn: null,
     term: { kind: 'renewing', firstMonths: null, firstEnd: null, notice: null, renewal: { kind: 'open', notice: month } },

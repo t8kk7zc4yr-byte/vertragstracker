@@ -24,6 +24,8 @@ export type Term =
   | { kind: 'open'; notice: Notice | null; endsAt: 'any' | 'month' | 'quarter' | 'year' };
 
 export type Interval = 'weekly' | 'monthly' | 'quarterly' | 'halfyearly' | 'yearly' | 'once';
+/** Wie die Kündigung verschickt wurde. */
+export type CancelVia = 'online' | 'email' | 'letter';
 export type Importance = 'necessary' | 'useful' | 'dispensable';
 
 /** Welche gesetzlichen Regeln die Klauselprüfung anwendet. */
@@ -33,6 +35,9 @@ export interface Contract {
   id: string;
   name: string;
   provider: string;
+  /** Für das Kündigungsschreiben; fehlt bei früher gespeicherten Verträgen. */
+  providerAddress?: string;
+  providerEmail?: string;
   category: string;
 
   amountCents: number | null;
@@ -63,11 +68,21 @@ export interface Contract {
   keptDeadline: ISODate | null;
   /** Letzter Quartals-Check. */
   reviewedOn: ISODate | null;
-  cancellation: { sentOn: ISODate | null; endsOn: ISODate } | null;
+  cancellation: Cancellation | null;
   /** Was zuletzt in den Kalender übernommen wurde. */
   calendar: CalendarCopy | null;
 
   createdOn: ISODate;
+}
+
+export interface Cancellation {
+  sentOn: ISODate | null;
+  endsOn: ISODate;
+  via?: CancelVia;
+  /** Zuletzt beim Anbieter nachgehakt. */
+  askedOn?: ISODate | null;
+  /** Anbieter hat das Vertragsende bestätigt. */
+  confirmedOn?: ISODate | null;
 }
 
 export interface CalendarCopy {

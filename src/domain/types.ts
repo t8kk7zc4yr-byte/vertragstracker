@@ -79,6 +79,22 @@ export interface Contract {
   createdOn: ISODate;
 }
 
+export type DocKind = 'contract' | 'confirmation' | 'price' | 'proof' | 'other';
+
+/** Angaben zu einer angehängten Datei; liegen verschlüsselt wie ein Vertrag. Der Inhalt liegt getrennt. */
+export interface Doc {
+  id: string;
+  contractId: string;
+  kind: DocKind;
+  date: ISODate;
+  name: string;
+  /** MIME-Typ, zum Beispiel application/pdf. */
+  type: string;
+  /** Größe in Byte, unverschlüsselt. */
+  size: number;
+  addedAt: string;
+}
+
 export interface Price {
   /** Gültig ab; null = seit Vertragsbeginn. */
   from: ISODate | null;

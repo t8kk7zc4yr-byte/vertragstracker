@@ -29,6 +29,17 @@ async function identify(env: Env, body: Record<string, unknown>): Promise<{ user
   return { user: ((await res.json()) as { user: { id: string } }).user.id, oldPassword };
 }
 
+/** Dateien müssen über den Speicher gelöscht werden, sonst bleiben sie dort liegen. */
+async function deleteDocuments(env: Env, user: string) {
+  for (let round = 0; round < 20; round++) {
+    const names = await rpc<string[]>(env, 'document_names', { p_user: user });
+    if (names.length === 0) return;
+    const res = await call(env, '/storage/v1/object/dokumente', { prefixes: names }, 'DELETE');
+    if (!res.ok) throw new Error(`Dokumente: ${res.status}`);
+  }
+  throw new Error('Dokumente: zu viele');
+}
+
 export const handle: Handler = async (body, env) => {
   if (body.action === 'register') {
     const code = await sha256(str(body, 'invite').replace(/[^0-9A-Za-z]/g, '').toUpperCase());
@@ -71,6 +82,7 @@ export const handle: Handler = async (body, env) => {
   }
   if (body.action === 'delete') {
     const { user } = await identify(env, body);
+    await deleteDocuments(env, user);
     const res = await call(env, `/auth/v1/admin/users/${user}`, undefined, 'DELETE');
     if (!res.ok) throw new Error(`Löschen: ${res.status}`);
     return { ok: true };

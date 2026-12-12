@@ -20,7 +20,7 @@ const SOON_DAYS = 120;
 
 export function Home() {
   const { contracts, today, save, prefs: { lastBackup }, remote, sync } = useVault();
-  const backUp = useBackup();
+  const { backUp, backupDialog } = useBackup();
   const [cancelling, setCancelling] = useState<Contract | null>(null);
   const [asking, setAsking] = useState<{ c: Contract; what: 'confirmed' | 'followUp' } | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -202,6 +202,7 @@ export function Home() {
       {asking?.what === 'confirmed' && <ConfirmedDialog contract={asking.c} onClose={() => setAsking(null)} />}
       {asking?.what === 'followUp' && <FollowUpDialog contract={asking.c} onClose={() => setAsking(null)} />}
       {calendarOpen && <CalendarDialog contracts={calendar} onClose={() => setCalendarOpen(false)} />}
+      {backupDialog}
     </>
   );
 }

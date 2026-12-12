@@ -3,12 +3,15 @@ import { addDays, isDate } from '../domain/dates';
 import { addPrice, needsAnnouncement, openIncrease, priceAt, priceList, yearlyOf } from '../domain/price';
 import type { Contract, Interval, Price } from '../domain/types';
 import { Dialog } from './Dialog';
+import { attachError, FilePicker } from './Documents';
 import { day, euro, euroInput, INTERVALS, parseEuro } from './format';
 import { useVault } from './vault-context';
 
 /** Neuen Preis mit seinem Starttag festhalten. Der alte bleibt im Verlauf. */
 export function PriceDialog({ contract: c, onClose }: { contract: Contract; onClose: () => void }) {
-  const { save, today } = useVault();
+  const { save, today, addDocument } = useVault();
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState('');
   const [amount, setAmount] = useState('');
   const [interval, setInterval] = useState<Interval>(c.interval);
   const [ownShare, setOwnShare] = useState<string | null>(null);
@@ -39,7 +42,13 @@ export function PriceDialog({ contract: c, onClose }: { contract: Contract; onCl
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (next && (await save([next], 'Preis eingetragen'))) onClose();
+          if (!next) return;
+          try {
+            if (file && !(await addDocument(c.id, file, 'price', announced ?? today, 'Mitteilung gespeichert'))) return;
+          } catch (err) {
+            return setError(attachError(err));
+          }
+          if (await save([next], 'Preis eingetragen')) onClose();
         }}
       >
         <div className="fields">
@@ -85,6 +94,8 @@ export function PriceDialog({ contract: c, onClose }: { contract: Contract; onCl
             Du kannst deswegen wahrscheinlich bis <strong>{day(right.deadline)}</strong> außerordentlich kündigen ({right.norm}). Die App erinnert dich daran.
           </p>
         )}
+        <FilePicker label="Mitteilung anhängen (freiwillig)" file={file} onChange={setFile} />
+        {error && <p className="error-text" role="alert">{error}</p>}
         <div className="actions">
           <button type="submit" className="button primary" disabled={!price}>Preis eintragen</button>
           <button type="button" className="button" onClick={onClose}>Abbrechen</button>

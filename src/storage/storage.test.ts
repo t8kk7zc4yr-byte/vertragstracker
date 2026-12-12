@@ -4,8 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { changePassphrase, createAccount, openRecord, passphraseProblem, renewRecovery, sealRecord, suggestPassphrase, unlock, WrongSecretError } from '../crypto/vault';
 import { sampleContracts } from '../domain/sample';
 import { createBackup, openBackup, parseBackup, BackupFormatError } from './backup';
-import { deleteAccount, listAccounts, listRecords, putAccount, writeLocal } from './db';
-import { Session } from './session';
+import { deleteAccount, listAccounts, listBlobDeletes, listRecords, markUploaded, putAccount, writeLocal } from './db';
+import { DocumentMissingError, Session } from './session';
+import type { Doc } from '../domain/types';
 
 const PASS = 'lomira-tesuda-bikofe-nurapo';
 
@@ -95,11 +96,56 @@ describe('Speicher', () => {
     expect(text).not.toContain('Fitnessstudio');
     const file = parseBackup(text);
     for (const access of [a.keys, { passphrase: PASS }, { recovery: a.recovery }]) {
-      expect((await openBackup(file, access)).map((c) => c.name).sort()).toEqual(contracts.map((c) => c.name).sort());
+      expect((await openBackup(file, access)).contracts.map((c) => c.name).sort()).toEqual(contracts.map((c) => c.name).sort());
     }
     await expect(openBackup(file, { passphrase: 'falsch-falsch-falsch' })).rejects.toBeInstanceOf(WrongSecretError);
     for (const bad of ['', 'null', '{}', '[1]']) expect(() => parseBackup(bad)).toThrow(BackupFormatError);
     expect((await sa.load()).prefs.lastBackup).toBe('2026-12-01');
+  });
+
+  it('legt Dokumente verschlüsselt ab, sichert sie auf Wunsch mit und räumt beim Löschen auf', async () => {
+    const a = await createAccount('dokumente@example.test', PASS);
+    const sa = new Session(a.account, a.keys);
+    const [c] = sampleContracts('2026-12-10');
+    await sa.save([c]);
+    const content = new TextEncoder().encode('Geheimer Vertragstext') as Uint8Array<ArrayBuffer>;
+    const doc: Doc = { id: crypto.randomUUID(), contractId: c.id, kind: 'contract', date: '2026-12-10', name: 'Vertrag Strom.pdf', type: 'application/pdf', size: content.length, addedAt: '' };
+    await sa.addDocument(doc, content);
+
+    const loaded = await sa.load();
+    expect(loaded.contracts).toHaveLength(1);
+    expect(loaded.documents).toEqual([doc]);
+    expect(loaded.pending).toEqual([doc.id]);
+    expect(new TextDecoder().decode(await sa.readDocument(doc.id, null))).toBe('Geheimer Vertragstext');
+    const sealed = await sa.sealedContent(doc.id, null);
+    expect(new TextDecoder().decode(sealed)).not.toContain('Geheim');
+    expect(JSON.stringify(await listRecords(a.account.id))).not.toContain('Vertrag Strom');
+
+    const plain = parseBackup((await createBackup(a.account, '2026-12-10')).text);
+    expect(plain.records).toHaveLength(1);
+    expect((await openBackup(plain, a.keys)).documents).toEqual([]);
+    const full = await createBackup(a.account, '2026-12-10', [{ id: doc.id, bytes: sealed }]);
+    expect(full.name).toContain('mit-dokumenten');
+    expect(full.text).not.toContain('Vertrag Strom');
+
+    // In ein anderes Konto: neu verschlüsselt mit dessen Schlüssel.
+    const b = await createAccount('anderes@example.test', PASS);
+    const sb = new Session(b.account, b.keys);
+    const opened = await openBackup(parseBackup(full.text), { passphrase: PASS });
+    expect(opened.documents.map((d) => d.doc)).toEqual([doc]);
+    for (const { doc: d, content: get } of opened.documents) await sb.addDocument(d, await get());
+    expect(new TextDecoder().decode(await sb.readDocument(doc.id, null))).toBe('Geheimer Vertragstext');
+
+    // Nie hochgeladen: nichts für den Server zu löschen. Hochgeladen: kommt in die Warteschlange.
+    await sa.removeDocuments([doc.id]);
+    expect((await sa.load()).documents).toEqual([]);
+    expect(await listBlobDeletes(a.account.id)).toEqual([]);
+    await expect(sa.readDocument(doc.id, null)).rejects.toBeInstanceOf(DocumentMissingError);
+    await markUploaded(b.account.id, doc.id);
+    await sb.removeDocuments([doc.id]);
+    expect(await listBlobDeletes(b.account.id)).toEqual([doc.id]);
+    await deleteAccount(b.account.id);
+    expect(await listBlobDeletes(b.account.id)).toEqual([]);
   });
 
   it('übernimmt den Speicher der ersten Version', async () => {

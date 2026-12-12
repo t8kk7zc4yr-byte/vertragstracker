@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Account } from '../crypto/vault';
 import { localToday } from '../domain/dates';
 import { withCurrentPrice } from '../domain/price';
-import type { Contract } from '../domain/types';
-import { Session, type Prefs } from '../storage/session';
+import type { Contract, Doc, DocKind, ISODate } from '../domain/types';
+import { DocumentMissingError, Session, type Prefs } from '../storage/session';
+import { MissingError } from '../sync/remote';
 import { Syncer } from '../sync/sync';
 import { usePushRefresh, useSync } from '../sync/use-sync';
 import { ContractDetail } from './ContractDetail';
@@ -13,6 +14,7 @@ import { Costs } from './Costs';
 import { Gate } from './Gate';
 import { Home } from './Home';
 import { Icon, type IconName } from './Icon';
+import { ACCOUNT_BYTES, FullError, prepareFile } from './files';
 import { Settings } from './Settings';
 import { VaultContext } from './vault-context';
 
@@ -110,6 +112,8 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
   const [account, setAccount] = useState<Account>(session.account);
   const [stored, setContracts] = useState<Contract[] | null>(null);
   const [unreadable, setUnreadable] = useState(0);
+  const [documents, setDocuments] = useState<Doc[]>([]);
+  const [pending, setPending] = useState<Set<string>>(new Set());
   const [prefs, setPrefs] = useState<Prefs>({ lastBackup: null });
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(null);
   const today = useToday();
@@ -120,7 +124,13 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
 
   const reload = useCallback(async () => {
     const r = await session.load();
+    // Dokumente zu einem anderswo gelöschten Vertrag räumen sich selbst weg.
+    const known = new Set(r.contracts.map((c) => c.id));
+    const orphans = r.unreadable === 0 ? r.documents.filter((d) => !known.has(d.contractId)) : [];
+    if (orphans.length > 0) await session.removeDocuments(orphans.map((d) => d.id));
     setContracts(r.contracts);
+    setDocuments(r.documents.filter((d) => !orphans.includes(d)));
+    setPending(new Set(r.pending));
     setUnreadable(r.unreadable);
     setPrefs(r.prefs);
     return r.contracts;
@@ -128,6 +138,8 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
 
   const { status, syncNow, syncSoon } = useSync(syncer, today, async (r) => {
     setAccount(r.account);
+    if (r.quotaFull) setToast({ text: 'Der Speicher für Dokumente auf dem Server ist voll. Neue Dokumente bleiben nur auf diesem Gerät, bis du andere löschst.', error: true });
+    if (r.uploaded > 0 && !r.pulled) setPending(new Set((await session.load()).pending));
     if (!r.pulled && r.conflicts.length === 0) return;
     const fresh = await reload();
     const names = fresh.filter((c) => r.conflicts.includes(c.id)).map((c) => c.name);
@@ -182,9 +194,34 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
     }, message);
   const remove = (id: string, message?: string) =>
     guarded(async () => {
+      await session.removeDocuments(documents.filter((d) => d.contractId === id).map((d) => d.id));
       await session.remove(id);
       setContracts((old) => (old ?? []).filter((c) => c.id !== id));
+      setDocuments((old) => old.filter((d) => d.contractId !== id));
     }, message);
+
+  const addDocument = async (contractId: string, file: File, kind: DocKind, date: ISODate, message?: string) => {
+    const prepared = await prepareFile(file);
+    if (documents.reduce((sum, d) => sum + d.size, 0) + prepared.bytes.byteLength > ACCOUNT_BYTES) throw new FullError();
+    return guarded(async () => {
+      const doc: Doc = { id: crypto.randomUUID(), contractId, kind, date, name: prepared.name, type: prepared.type, size: prepared.bytes.byteLength, addedAt: new Date().toISOString() };
+      await session.addDocument(doc, prepared.bytes);
+      setDocuments((old) => [...old, doc]);
+      setPending((old) => new Set(old).add(doc.id));
+    }, message ?? (prepared.shrunk ? 'Foto verkleinert und verschlüsselt gespeichert' : 'Dokument verschlüsselt gespeichert'));
+  };
+  const removeDocuments = (ids: string[], message?: string) =>
+    guarded(async () => {
+      await session.removeDocuments(ids);
+      setDocuments((old) => old.filter((d) => !ids.includes(d.id)));
+    }, message);
+  const openDocument = async (doc: Doc) => {
+    const remote = syncer?.remote;
+    const bytes = await session.readDocument(doc.id, remote ? (id) => remote.downloadBlob(id) : null).catch((e: unknown) => {
+      throw e instanceof MissingError ? new DocumentMissingError() : e;
+    });
+    return new File([bytes], doc.name, { type: doc.type });
+  };
 
   const savePrefs = (changed: Partial<Prefs>, message?: string) =>
     guarded(async () => {
@@ -200,7 +237,7 @@ function Workspace({ session, syncer, lock }: { session: Session; syncer: Syncer
   const section = ['vertrag', 'neu', 'bearbeiten'].includes(page) ? 'vertraege' : page;
 
   return (
-    <VaultContext value={{ contracts, today, session, remote: syncer?.remote ?? null, sync: status, syncNow, prefs, savePrefs, account, setAccount, save, remove, notify, lock: () => lock('user') }}>
+    <VaultContext value={{ contracts, today, session, remote: syncer?.remote ?? null, sync: status, syncNow, prefs, savePrefs, account, setAccount, save, remove, documents, pending, addDocument, removeDocuments, openDocument, reload: async () => void (await reload()), notify, lock: () => lock('user') }}>
       <div className="app">
         <nav className="nav" aria-label="Bereiche">
           <p className="brand">Vertragstracker</p>

@@ -17,14 +17,18 @@ const DB_NAME = 'vertragstracker';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 2);
+    const req = indexedDB.open(DB_NAME, 3);
     req.onupgradeneeded = (e) => {
       const db = req.result;
       if (e.oldVersion < 1) {
         db.createObjectStore('accounts', { keyPath: 'id' });
         db.createObjectStore('records', { keyPath: ['accountId', 'id'] }).createIndex('accountId', 'accountId');
       }
-      db.createObjectStore('noticeKeys');
+      if (e.oldVersion < 2) db.createObjectStore('noticeKeys');
+      if (e.oldVersion < 3) {
+        db.createObjectStore('blobs', { keyPath: ['accountId', 'id'] }).createIndex('accountId', 'accountId');
+        db.createObjectStore('blobDeletes', { keyPath: ['accountId', 'id'] }).createIndex('accountId', 'accountId');
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -109,9 +113,56 @@ export const getNoticeKey = (accountId: string) =>
 export const deleteNoticeKey = (accountId: string) =>
   run<void>(['noticeKeys'], 'readwrite', (tx) => void tx.objectStore('noticeKeys').delete(accountId));
 
+/** Verschlüsselter Inhalt eines Dokuments. `uploaded`: liegt auch auf dem Server. */
+export interface StoredBlob {
+  accountId: string;
+  id: string;
+  bytes: ArrayBuffer;
+  uploaded: boolean;
+}
+const range = (accountId: string) => IDBKeyRange.bound([accountId], [accountId, []]);
+
+export const getBlob = (accountId: string, id: string) =>
+  run<StoredBlob | undefined>(['blobs'], 'readonly', (tx) => tx.objectStore('blobs').get([accountId, id]));
+export const putBlob = (blob: StoredBlob) => run<void>(['blobs'], 'readwrite', (tx) => void tx.objectStore('blobs').put(blob));
+export const markUploaded = (accountId: string, id: string) =>
+  run<void>(['blobs'], 'readwrite', (tx) => {
+    const store = tx.objectStore('blobs');
+    const req = store.get([accountId, id]) as IDBRequest<StoredBlob | undefined>;
+    req.onsuccess = () => req.result && store.put({ ...req.result, uploaded: true });
+  });
+/** Kennungen der Dokumente, die noch hochgeladen werden müssen. */
+export const pendingUploads = async (accountId: string): Promise<string[]> => {
+  const keys = await run<IDBValidKey[]>(['blobs'], 'readonly', (tx) => tx.objectStore('blobs').getAllKeys(range(accountId)));
+  const blobs = await Promise.all(keys.map((k) => getBlob(accountId, (k as string[])[1])));
+  return blobs.flatMap((b) => (b && !b.uploaded ? [b.id] : []));
+};
+
+/** Entfernt Inhalte hier. `fromServer`: auch dort löschen, beim nächsten Abgleich. */
+export const dropBlobs = (accountId: string, ids: string[], fromServer: boolean) =>
+  run<void>(['blobs', 'blobDeletes'], 'readwrite', (tx) => {
+    const blobs = tx.objectStore('blobs');
+    for (const id of ids) {
+      const req = blobs.get([accountId, id]) as IDBRequest<StoredBlob | undefined>;
+      req.onsuccess = () => {
+        // Nie Hochgeladenes muss der Server nicht löschen.
+        if (fromServer && req.result?.uploaded !== false) tx.objectStore('blobDeletes').put({ accountId, id });
+        blobs.delete([accountId, id]);
+      };
+    }
+  });
+export const listBlobDeletes = async (accountId: string): Promise<string[]> =>
+  (await run<{ id: string }[]>(['blobDeletes'], 'readonly', (tx) => tx.objectStore('blobDeletes').index('accountId').getAll(accountId))).map((d) => d.id);
+export const clearBlobDeletes = (accountId: string, ids: string[]) =>
+  run<void>(['blobDeletes'], 'readwrite', (tx) => {
+    for (const id of ids) tx.objectStore('blobDeletes').delete([accountId, id]);
+  });
+
 /** Entfernt ein Konto samt allen Einträgen von diesem Gerät. */
 export const deleteAccount = (accountId: string) =>
-  run<void>(['accounts', 'records', 'noticeKeys'], 'readwrite', (tx) => {
+  run<void>(['accounts', 'records', 'noticeKeys', 'blobs', 'blobDeletes'], 'readwrite', (tx) => {
+    tx.objectStore('blobs').delete(range(accountId));
+    tx.objectStore('blobDeletes').delete(range(accountId));
     tx.objectStore('accounts').delete(accountId);
     tx.objectStore('noticeKeys').delete(accountId);
     tx.objectStore('records').delete(IDBKeyRange.bound([accountId], [accountId, []]));

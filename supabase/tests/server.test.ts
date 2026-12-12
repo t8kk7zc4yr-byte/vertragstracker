@@ -5,9 +5,10 @@ import { openNotice } from '../../src/crypto/aes';
 import { createAccount, WrongSecretError } from '../../src/crypto/vault';
 import { sampleContracts } from '../../src/domain/sample';
 import { listRecords, putAccount } from '../../src/storage/db';
-import { Session } from '../../src/storage/session';
+import { DocumentMissingError, Session } from '../../src/storage/session';
 import { deleteOnServer, prepareRecovery, recoverAccount, register, signIn, switchPassphrase } from '../../src/sync/account';
-import { callFunction, RejectedError } from '../../src/sync/remote';
+import { callFunction, QuotaError, RejectedError } from '../../src/sync/remote';
+import type { Doc } from '../../src/domain/types';
 import { Syncer } from '../../src/sync/sync';
 import { berlin, sendDue } from '../functions/reminders/handler.ts';
 import { encrypt, fromUrl64, newVapid, toUrl64, vapidHeader } from '../functions/_shared/webpush.ts';
@@ -63,6 +64,15 @@ class Device {
   save = (...c: Parameters<Session['save']>) => this.on(() => this.session.save(...c));
   remove = (id: string) => this.on(() => this.session.remove(id));
   names = () => this.on(async () => (await this.session.load()).contracts.map((c) => c.name).sort());
+  addDoc = (contractId: string, text: string) =>
+    this.on(async () => {
+      const content = new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+      const doc: Doc = { id: crypto.randomUUID(), contractId, kind: 'confirmation', date: TODAY, name: 'Bestätigung Fitness.pdf', type: 'application/pdf', size: content.length, addedAt: '' };
+      await this.session.addDocument(doc, content);
+      return doc;
+    });
+  read = (id: string) => this.on(async () => new TextDecoder().decode(await this.session.readDocument(id, (x) => this.syncer.remote.downloadBlob(x))));
+  docs = () => this.on(async () => (await this.session.load()).documents.map((d) => d.id));
 }
 
 async function pair() {
@@ -202,6 +212,80 @@ describe('Konto', () => {
     await deleteOnServer(mac.syncer.remote, PASS);
     for (const t of ['auth.users', 'public.accounts', 'public.records', 'public.reminders', 'public.recovery']) expect((await fake.db.query(`select * from ${t}`)).rows).toHaveLength(0);
   });
+
+  it('löscht beim Löschen des Kontos auch die Dokumente', async () => {
+    const { mac, contracts } = await pair();
+    await mac.addDoc(contracts[0].id, 'Inhalt');
+    await mac.sync();
+    expect(fake.files.size).toBe(1);
+    await deleteOnServer(mac.syncer.remote, PASS);
+    expect(fake.files.size).toBe(0);
+    expect((await fake.db.query('select * from storage.objects')).rows).toHaveLength(0);
+  });
+});
+
+describe('Dokumente', () => {
+  it('gleicht Dokumente verschlüsselt ab und löscht sie überall', async () => {
+    const { mac, phone, contracts } = await pair();
+    const doc = await mac.addDoc(contracts[0].id, 'Kündigung bestätigt zum 31.01.2027');
+    expect(await mac.sync()).toMatchObject({ uploaded: 1, quotaFull: false });
+    expect(fake.files.size).toBe(1);
+    const [[path, bytes]] = [...fake.files];
+    expect(path).not.toContain('Fitness');
+    expect(new TextDecoder().decode(bytes)).not.toContain('bestätigt');
+    const dump = JSON.stringify([(await fake.db.query('select * from public.records')).rows, (await fake.db.query('select * from storage.objects')).rows]);
+    for (const secret of ['Bestätigung Fitness', 'application/pdf', 'confirmation']) expect(dump).not.toContain(secret);
+
+    await phone.sync();
+    expect(await phone.docs()).toEqual([doc.id]);
+    expect(await phone.read(doc.id)).toBe('Kündigung bestätigt zum 31.01.2027');
+    expect(await mac.syncer.remote.usage()).toMatchObject({ files: 1, bytes: bytes.length, limit: { bytes: 209715200 } });
+
+    await phone.on(() => phone.session.removeDocuments([doc.id]));
+    await phone.sync();
+    expect(fake.files.size).toBe(0);
+    await mac.sync();
+    expect(await mac.docs()).toEqual([]);
+    await expect(mac.on(() => mac.session.readDocument(doc.id, null))).rejects.toBeInstanceOf(DocumentMissingError);
+  });
+
+  it('hält Platzgrenzen ein und lässt keine Datei ohne Anmeldung, über fremde Ordner oder zum Überschreiben zu', async () => {
+    const { mac, phone, contracts } = await pair();
+    await fake.db.exec(`create or replace function public.document_limit() returns jsonb language sql immutable set search_path = '' as $$ select jsonb_build_object('bytes', 150, 'files', 1000, 'fileBytes', 11534336) $$`);
+    const first = await mac.addDoc(contracts[0].id, 'x'.repeat(60));
+    const second = await mac.addDoc(contracts[0].id, 'y'.repeat(60));
+    expect(await mac.sync()).toMatchObject({ uploaded: 1, quotaFull: true });
+    await phone.sync();
+    // Eines kommt an, das andere wartet auf dem Mac, statt ohne Inhalt anzukommen.
+    const arrived = await phone.docs();
+    expect(arrived).toHaveLength(1);
+    expect((await mac.on(() => mac.session.load())).pending).toEqual([first.id, second.id].filter((id) => id !== arrived[0]));
+    await expect(mac.syncer.remote.rpc('reserve_document', { p_id: crypto.randomUUID(), p_size: 20_000_000 })).rejects.toBeInstanceOf(QuotaError);
+
+    const remote = mac.syncer.remote;
+    const token = await remote.accessToken();
+    const me = (await fake.db.query<{ id: string }>(`select id from auth.users where email like 'ich%'`)).rows[0].id;
+    const put = (name: string, t = token) =>
+      fetch(`${server.url}/storage/v1/object/dokumente/${name}`, { method: 'POST', headers: { apikey: server.key, Authorization: `Bearer ${t}`, 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(10) });
+    expect((await put(`${me}/${crypto.randomUUID()}`)).ok).toBe(false); // ohne Anmeldung
+    const [existing] = [...fake.files.keys()];
+    const before = fake.files.get(existing);
+    await put(existing.slice('dokumente/'.length));
+    expect(fake.files.get(existing)).toBe(before); // kein Überschreiben
+
+    const other = new Device();
+    await other.create('familie@example.test');
+    const foreign = await other.syncer.remote.accessToken();
+    const slot = crypto.randomUUID();
+    await other.syncer.remote.rpc('reserve_document', { p_id: slot, p_size: 10 });
+    expect((await put(`${me}/${slot}`, foreign)).ok).toBe(false); // nicht in fremden Ordner
+    const get = await fetch(`${server.url}/storage/v1/object/authenticated/${existing}`, { headers: { apikey: server.key, Authorization: `Bearer ${foreign}` } });
+    expect(get.ok).toBe(false);
+    await fetch(`${server.url}/storage/v1/object/dokumente`, { method: 'DELETE', headers: { apikey: server.key, Authorization: `Bearer ${foreign}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: [existing.slice('dokumente/'.length)] }) });
+    expect(fake.files.has(existing)).toBe(true);
+    const anon = await fetch(`${server.url}/storage/v1/object/authenticated/${existing}`, { headers: { apikey: server.key } });
+    expect(anon.ok).toBe(false);
+  });
 });
 
 describe('Zugriffsregeln', () => {
@@ -230,7 +314,7 @@ describe('Zugriffsregeln', () => {
     await expect(as('authenticated', family, `update public.accounts set header = '{}'`)).rejects.toThrow('permission denied');
     for (const t of ['records', 'accounts', 'reminders', 'push_devices']) await expect(as('anon', '', `select * from public.${t}`)).rejects.toThrow('permission denied');
 
-    const allowed = ['load_vault', 'save_vault', 'save_push_device', 'remove_push_device'];
+    const allowed = ['load_vault', 'save_vault', 'save_push_device', 'remove_push_device', 'document_usage', 'reserve_document', 'may_upload'];
     const rights = (await fake.db.query<{ name: string; anon: boolean; user: boolean }>(
       `select proname as name, has_function_privilege('anon', oid, 'execute') as anon, has_function_privilege('authenticated', oid, 'execute') as user from pg_proc where pronamespace = 'public'::regnamespace`,
     )).rows;

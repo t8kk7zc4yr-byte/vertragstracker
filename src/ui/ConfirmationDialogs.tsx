@@ -4,21 +4,30 @@ import { isDate } from '../domain/dates';
 import { cancelForm } from '../domain/law';
 import type { Contract } from '../domain/types';
 import { Dialog } from './Dialog';
+import { attachError, FilePicker } from './Documents';
 import { day, dayLong } from './format';
 import { LetterEditor } from './LetterEditor';
 import { useVault } from './vault-context';
 
 /** Der Anbieter hat die Kündigung bestätigt. */
 export function ConfirmedDialog({ contract: c, onClose }: { contract: Contract; onClose: () => void }) {
-  const { save, today } = useVault();
+  const { save, today, addDocument } = useVault();
   const x = c.cancellation!;
   const [endsOn, setEndsOn] = useState(x.endsOn);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState('');
   return (
     <Dialog title={`Bestätigung für ${c.name}`} onClose={onClose}>
       <form
         onSubmit={async (e) => {
           e.preventDefault();
-          if (isDate(endsOn) && (await save([{ ...c, cancellation: { ...x, endsOn, confirmedOn: today } }], 'Bestätigung eingetragen'))) onClose();
+          if (!isDate(endsOn)) return;
+          try {
+            if (file && !(await addDocument(c.id, file, 'confirmation', today, 'Bestätigung gespeichert'))) return;
+          } catch (err) {
+            return setError(attachError(err));
+          }
+          if (await save([{ ...c, cancellation: { ...x, endsOn, confirmedOn: today } }], 'Bestätigung eingetragen')) onClose();
         }}
       >
         <label className="field">
@@ -28,7 +37,8 @@ export function ConfirmedDialog({ contract: c, onClose }: { contract: Contract; 
         {isDate(endsOn) && endsOn > x.endsOn && (
           <p className="error-text">Das ist später als erwartet ({day(x.endsOn)}). Frag nach dem Grund, bevor du es hinnimmst. Vielleicht kam die Kündigung zu spät an oder der Anbieter rechnet falsch.</p>
         )}
-        <p className="hint">Heb die Bestätigung auf, am besten als Datei. Die App speichert sie noch nicht.</p>
+        <FilePicker label="Bestätigung anhängen (freiwillig)" file={file} onChange={setFile} />
+        {error && <p className="error-text" role="alert">{error}</p>}
         <div className="actions">
           <button type="submit" className="button primary" disabled={!isDate(endsOn)}>Bestätigung eintragen</button>
           <button type="button" className="button" onClick={onClose}>Abbrechen</button>

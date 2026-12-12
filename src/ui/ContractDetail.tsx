@@ -13,12 +13,13 @@ import { ConfirmedDialog, FollowUpDialog } from './ConfirmationDialogs';
 import { Dialog } from './Dialog';
 import { day, dayLong, euro, IMPORTANCE, inDays, INTERVALS, noticeText, percent, priceText, termText, VIA } from './format';
 import { Icon } from './Icon';
+import { DocumentSection } from './Documents';
 import { IncreaseNotice } from './IncreaseNotice';
 import { PriceDialog } from './PriceDialog';
 import { useVault } from './vault-context';
 
 export function ContractDetail({ contract: c }: { contract: Contract }) {
-  const { today, save, remove, notify } = useVault();
+  const { today, save, remove, notify, documents } = useVault();
   const [dialog, setDialog] = useState<'cancel' | 'confirmed' | 'followUp' | 'calendar' | 'price' | 'delete' | null>(null);
   const state = status(c, today);
   const o = outlook(c, today);
@@ -29,6 +30,7 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
   const calendar = calendarState(c, today);
   const unconfirmed = awaitsConfirmation(c, today);
   const nextAsk = confirmationDates(c).find((d) => d > today);
+  const docCount = documents.filter((d) => d.contractId === c.id).length;
   const increase = openIncrease(c, today);
   const prices = priceList(c);
   const currentPrice = priceAt(prices, today);
@@ -215,6 +217,8 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
         </section>
       )}
 
+      <DocumentSection contract={c} />
+
       <button type="button" className="link danger" onClick={() => setDialog('delete')}>Vertrag endgültig löschen</button>
 
       {dialog === 'cancel' && <CancelDialog contract={c} onClose={close} />}
@@ -224,7 +228,7 @@ export function ContractDetail({ contract: c }: { contract: Contract }) {
       {dialog === 'calendar' && <CalendarDialog contracts={[c]} onClose={close} />}
       {dialog === 'delete' && (
         <Dialog title={`${c.name} löschen?`} onClose={close}>
-          <p>Der Vertrag verschwindet unwiderruflich, auch aus dem Archiv. Läuft er nur aus, halte stattdessen eine Kündigung fest.</p>
+          <p>Der Vertrag verschwindet unwiderruflich, auch aus dem Archiv{docCount > 0 && `, samt ${docCount === 1 ? 'einem Dokument' : `${docCount} Dokumenten`}`}. Läuft er nur aus, halte stattdessen eine Kündigung fest.</p>
           <div className="actions">
             <button
               type="button"

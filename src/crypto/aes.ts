@@ -38,3 +38,20 @@ export const sealNotice = (key: CryptoKey, accountId: string, tag: string, value
   seal(key, utf8(JSON.stringify(value)), noticeContext(accountId, tag));
 export const openNotice = async (key: CryptoKey, accountId: string, tag: string, sealed: Sealed): Promise<unknown> =>
   JSON.parse(new TextDecoder().decode(await open(key, sealed, noticeContext(accountId, tag))));
+
+const blobContext = (accountId: string, id: string) => `${accountId}/document/${id}`;
+
+/** Inhalt eines Dokuments: 12 Byte IV, danach der verschlüsselte Inhalt. */
+export async function sealDocument(key: CryptoKey, accountId: string, id: string, plain: Bytes): Promise<Bytes> {
+  const iv = random(12);
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: utf8(blobContext(accountId, id)) }, key, plain));
+  const out = new Uint8Array(12 + data.length);
+  out.set(iv);
+  out.set(data, 12);
+  return out;
+}
+
+export async function openDocument(key: CryptoKey, accountId: string, id: string, sealed: Bytes): Promise<Bytes> {
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: sealed.slice(0, 12), additionalData: utf8(blobContext(accountId, id)) }, key, sealed.slice(12));
+  return new Uint8Array(plain);
+}

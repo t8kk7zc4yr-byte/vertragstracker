@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { passphraseProblem, suggestPassphrase, WrongSecretError } from '../crypto/vault';
 import { calendarState, calendarTodos, needsQuarterlyCheck, wantedCopy } from '../domain/calendar';
 import { sampleContracts } from '../domain/sample';
@@ -11,6 +11,7 @@ import { RestoreDialog, useBackup } from './BackupDialogs';
 import { CalendarDialog } from './CalendarDialog';
 import { Dialog } from './Dialog';
 import { day } from './format';
+import { ACCOUNT_BYTES, fileSize, MAX_FILE_BYTES } from './files';
 import { PassphraseField } from './PassphraseField';
 import { PushSection } from './PushSection';
 import { RecoverySheet } from './RecoverySheet';
@@ -25,9 +26,42 @@ const syncText = ({ state, at }: SyncStatus): string => {
   return `Server nicht erreichbar${at ? `, abgeglichen ${time}` : ''}. Änderungen bleiben hier gespeichert und folgen, sobald es wieder geht.`;
 };
 
+type Usage = { bytes: number; files: number; limit: { bytes: number } };
+
+/** Belegter Platz für Dokumente: auf dem Server die echte Zahl, sonst die Summe hier. */
+function DocumentUsage() {
+  const { documents, pending, remote, sync } = useVault();
+  const [usage, setUsage] = useState<Usage | null>(null);
+  useEffect(() => {
+    if (remote && sync.state === 'ok') void remote.usage().then(setUsage, () => {});
+  }, [remote, sync.state, sync.at]);
+  const local = documents.reduce((sum, d) => sum + d.size, 0);
+  const used = usage?.bytes ?? local;
+  const limit = usage?.limit.bytes ?? ACCOUNT_BYTES;
+  const share = Math.min(1, used / limit);
+  const waiting = documents.filter((d) => pending.has(d.id)).length;
+  return (
+    <section className="block">
+      <h2>Dokumente</h2>
+      <p>
+        {documents.length === 0 ? 'Noch keine Dokumente.' : `${documents.length === 1 ? 'Ein Dokument' : `${documents.length} Dokumente`}, ${fileSize(used)} von ${fileSize(limit)} belegt.`} Jede Datei darf
+        bis {fileSize(MAX_FILE_BYTES)} groß sein. Fotos werden vorher verkleinert.
+      </p>
+      <div className="meter" role="meter" aria-label="Belegter Speicher" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}>
+        <span style={{ width: `${Math.max(share * 100, used > 0 ? 1 : 0)}%` }} />
+      </div>
+      <p className="hint">
+        {remote
+          ? `Alles liegt verschlüsselt auf dem Server, ohne Dateinamen. Er sieht nur Anzahl und Größe.${waiting > 0 ? ` ${waiting === 1 ? 'Ein Dokument wartet' : `${waiting} Dokumente warten`} noch auf das Hochladen.` : ''}`
+          : 'Die Dokumente liegen verschlüsselt nur in diesem Browser.'}
+      </p>
+    </section>
+  );
+}
+
 export function Settings() {
-  const { account, contracts, today, save, lock, remote, sync, syncNow, prefs: { lastBackup } } = useVault();
-  const backUp = useBackup();
+  const { account, contracts, today, save, lock, remote, sync, syncNow, documents, prefs: { lastBackup } } = useVault();
+  const { backUp, backupDialog } = useBackup();
   const [dialog, setDialog] = useState<'passphrase' | 'recovery' | 'calendar' | 'restore' | 'delete' | null>(null);
   const close = () => setDialog(null);
   const todos = calendarTodos(contracts, today);
@@ -59,12 +93,14 @@ export function Settings() {
 
       <section className="block">
         <h2>Sicherung</h2>
-        <p>Eine verschlüsselte Datei mit allen Verträgen, am besten in iCloud Drive oder auf einer Festplatte. {lastBackup ? `Letzte Sicherung: ${day(lastBackup)}.` : 'Bisher gibt es keine.'}</p>
+        <p>Eine verschlüsselte Datei mit allen Verträgen{documents.length > 0 && ', auf Wunsch mit Dokumenten'}, am besten in iCloud Drive oder auf einer Festplatte. {lastBackup ? `Letzte Sicherung: ${day(lastBackup)}.` : 'Bisher gibt es keine.'}</p>
         <div className="actions">
           <button type="button" className="button" onClick={backUp}>Sicherung erstellen</button>
           <button type="button" className="button" onClick={() => setDialog('restore')}>Sicherung einspielen</button>
         </div>
       </section>
+
+      <DocumentUsage />
 
       <section className="block">
         <h2>Testdaten</h2>
@@ -78,6 +114,7 @@ export function Settings() {
       {dialog === 'recovery' && <NewRecovery onClose={close} />}
       {dialog === 'calendar' && <CalendarDialog contracts={forCalendar} withQuarterlyCheck={needsQuarterlyCheck(contracts, today)} onClose={close} />}
       {dialog === 'restore' && <RestoreDialog onClose={close} />}
+      {backupDialog}
       {dialog === 'delete' && <DeleteAccount onClose={close} />}
     </>
   );

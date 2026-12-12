@@ -244,6 +244,7 @@ describe('Dokumente', () => {
     await phone.on(() => phone.session.removeDocuments([doc.id]));
     await phone.sync();
     expect(fake.files.size).toBe(0);
+    expect(await phone.syncer.remote.usage()).toMatchObject({ files: 0, bytes: 0 });
     await mac.sync();
     expect(await mac.docs()).toEqual([]);
     await expect(mac.on(() => mac.session.readDocument(doc.id, null))).rejects.toBeInstanceOf(DocumentMissingError);
@@ -314,7 +315,7 @@ describe('Zugriffsregeln', () => {
     await expect(as('authenticated', family, `update public.accounts set header = '{}'`)).rejects.toThrow('permission denied');
     for (const t of ['records', 'accounts', 'reminders', 'push_devices']) await expect(as('anon', '', `select * from public.${t}`)).rejects.toThrow('permission denied');
 
-    const allowed = ['load_vault', 'save_vault', 'save_push_device', 'remove_push_device', 'document_usage', 'reserve_document', 'may_upload'];
+    const allowed = ['load_vault', 'save_vault', 'save_push_device', 'remove_push_device', 'document_usage', 'reserve_document', 'may_upload', 'forget_documents'];
     const rights = (await fake.db.query<{ name: string; anon: boolean; user: boolean }>(
       `select proname as name, has_function_privilege('anon', oid, 'execute') as anon, has_function_privilege('authenticated', oid, 'execute') as user from pg_proc where pronamespace = 'public'::regnamespace`,
     )).rows;

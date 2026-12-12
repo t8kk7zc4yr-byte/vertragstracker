@@ -50,7 +50,7 @@ export interface FakeSupabase {
 export async function fakeSupabase(url = 'https://fake.test'): Promise<FakeSupabase> {
   const db = new PGlite();
   await db.exec(SETUP);
-  for (const m of ['0001_vault.sql', '0002_documents.sql']) await db.exec(readFileSync(new URL(`../migrations/${m}`, import.meta.url), 'utf8'));
+  for (const m of ['0001_vault.sql', '0002_documents.sql', '0003_document_slots.sql']) await db.exec(readFileSync(new URL(`../migrations/${m}`, import.meta.url), 'utf8'));
   const files = new Map<string, Uint8Array>();
   const env: Env = { url, serviceKey: 'sb_secret_test', publicKey: 'sb_publishable_test' };
   const tokens = new Map<string, string>();

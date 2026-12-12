@@ -141,6 +141,7 @@ export class Remote {
     const me = await this.folder();
     const res = await this.storage('DELETE', '/dokumente', JSON.stringify({ prefixes: ids.map((id) => `${me}/${id}`) }));
     if (!res.ok) throw new ServerError(String(res.status));
+    await this.rpc('forget_documents', { p_ids: ids });
   }
 
   usage = () => this.rpc<{ bytes: number; files: number; limit: { bytes: number; files: number; fileBytes: number } }>('document_usage');
